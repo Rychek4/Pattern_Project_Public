@@ -1,0 +1,1222 @@
+/* =========================================================================
+   Canvas Document — the typographic floor
+
+   This stylesheet is not linked into the page. canvas.js fetches it and
+   adopts it into the shadow root each canvas document renders inside, which
+   is why it can use bare element selectors: nothing here can reach the app.
+
+   WHAT THIS FILE IS FOR
+   ---------------------
+   Documents used to borrow .message-body — chat-bubble typography, shrunk.
+   That is the wrong instrument. A chat message is read once, in flow, at a
+   glance; a document is read deliberately, kept open, and re-read months
+   later out of canvas_archive/. It wants its own type.
+
+   It is also the *floor*, not the ceiling, and that word is load-bearing.
+   The harness is model- and provider-agnostic by design, so the thing
+   driving the AI can change underneath us. Every rule here is written so
+   that plain, unadorned output — an h2, some paragraphs, a list — already
+   lands as a properly set page. A model with taste and headroom gets to do
+   more on top; a model with neither still never produces something ugly.
+   The failure mode is "plain", never "broken".
+
+   RULES OF THE FILE
+   -----------------
+   1. Theme tokens only. Never a literal color. Custom properties inherit
+      through the shadow boundary, so var(--emphasis) here is the same
+      --emphasis the transcript uses, and the theme toggle keeps working for
+      free. A hardcoded hex would look correct in one theme and wrong in the
+      other, and nobody would notice until they switched.
+   2. Element selectors carry the defaults; classes are opt-in on top. What
+      the renderer emits from plain markdown must be beautiful with no
+      classes at all.
+   3. Measure is defended. Width belongs to margins, not to line length —
+      see --doc-measure below.
+   ========================================================================= */
+
+:host {
+    /* Magazine mode responds to the PANE, not the viewport — the canvas can
+       be 820px or 1200px inside the same window, and it is the pane that
+       decides whether a margin column fits. Container queries are the only
+       thing that can ask that question. */
+    container-type: inline-size;
+    container-name: doc;
+
+    /* The reading column. Everything past this becomes margin, which is the
+       point: a wider canvas should buy whitespace and room for marginal
+       structure, never a 140-character line. ~68ch at this size lands near
+       the 60–75 the typographic literature keeps arriving at. */
+    --doc-measure: 68ch;
+
+    /* Magazine's margin track, and the gutter between it and the text. */
+    --doc-margin-col: 13rem;
+    --doc-gutter: 2.25rem;
+
+    /* Vertical rhythm unit. Spacing below is expressed in multiples so the
+       whole document can be loosened or tightened from one number. */
+    --doc-rhythm: 1.5rem;
+
+    --doc-serif: "Source Serif 4", Charter, "Bitstream Charter", Georgia,
+                 "Times New Roman", serif;
+    --doc-mono: "SF Mono", "Cascadia Code", "Fira Code", ui-monospace, monospace;
+    --doc-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                "Helvetica Neue", Arial, sans-serif;
+
+    display: block;
+    color: var(--text-primary);
+}
+
+.doc {
+    font-family: var(--doc-serif);
+    /* opsz is a real axis on this font: the same family thins its strokes
+       and tightens its spacing as it scales up, so headings do not look
+       like inflated body text. Nothing to do but let it work. */
+    font-optical-sizing: auto;
+    font-size: 1.0625rem;   /* 17px — reading size, not interface size */
+    line-height: 1.65;
+    max-width: var(--doc-measure);
+    margin: 0 auto;
+    /* Hyphenation only helps a justified or narrow measure; left-ragged at
+       68ch reads better without it. Stated rather than defaulted so a later
+       change is a decision, not a drift. */
+    hyphens: none;
+    overflow-wrap: break-word;
+}
+
+/* -------------------------------------------------------------------------
+   Headings
+
+   A ramp with actual daylight between the steps. The old scale ran
+   1.3 / 1.15 / 1.05em, which is not a hierarchy — it is three sizes of the
+   same thing, and it is why a long report read as an undifferentiated
+   wall. Space above a heading is roughly double the space below it, so a
+   heading binds to the text it introduces rather than floating between
+   sections.
+   ------------------------------------------------------------------------- */
+
+.doc h1,
+.doc h2,
+.doc h3,
+.doc h4,
+.doc h5,
+.doc h6 {
+    font-family: var(--doc-serif);
+    font-optical-sizing: auto;
+    color: var(--text-primary);
+    line-height: 1.15;
+    text-wrap: balance;     /* no orphaned last word in a headline */
+    margin: 0;
+}
+
+.doc h1 {
+    font-size: 2.5em;
+    font-weight: 600;
+    letter-spacing: -0.018em;
+    margin-bottom: calc(var(--doc-rhythm) * 0.75);
+}
+
+/* h1 is the document's own title. It gets the full drop only when it opens
+   the document; further down (rare, but the AI may present a compilation) it
+   behaves like a section head and takes normal spacing. */
+.doc h1:not(:first-child) {
+    margin-top: calc(var(--doc-rhythm) * 2);
+}
+
+.doc h2 {
+    font-size: 1.6em;
+    font-weight: 600;
+    letter-spacing: -0.012em;
+    margin-top: calc(var(--doc-rhythm) * 1.75);
+    margin-bottom: calc(var(--doc-rhythm) * 0.5);
+}
+
+.doc h3 {
+    font-size: 1.2em;
+    font-weight: 650;
+    margin-top: calc(var(--doc-rhythm) * 1.25);
+    margin-bottom: calc(var(--doc-rhythm) * 0.35);
+}
+
+/* h4 and below stop competing on size and switch channel entirely: small,
+   spaced, uppercase sans. This is the "WHY IT EXISTS" register — a label
+   rather than a heading, which is what deep levels actually are. */
+.doc h4,
+.doc h5,
+.doc h6 {
+    font-family: var(--doc-sans);
+    font-size: 0.75em;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    margin-top: calc(var(--doc-rhythm) * 1.25);
+    margin-bottom: calc(var(--doc-rhythm) * 0.3);
+}
+
+.doc > *:first-child {
+    margin-top: 0;
+}
+
+/* -------------------------------------------------------------------------
+   Body copy
+   ------------------------------------------------------------------------- */
+
+.doc p {
+    margin: 0 0 var(--doc-rhythm);
+}
+
+.doc > p:last-child {
+    margin-bottom: 0;
+}
+
+/* The lede. A document's first paragraph, when it directly follows the
+   title, is doing summary work — the standfirst in editorial layout. Sized
+   up and lightened slightly so the eye starts there. Only ever fires once,
+   and only in the classic title-then-summary shape. */
+.doc h1 + p {
+    font-size: 1.2em;
+    line-height: 1.5;
+    color: var(--text-secondary);
+}
+
+.doc strong {
+    font-weight: 650;
+    color: var(--text-primary);
+}
+
+.doc em {
+    font-style: italic;
+}
+
+/* Lead-in labels: `**Status:** Two of five done.` — the shape a model reaches for
+   constantly when writing a report, and previously indistinguishable from
+   any other bold. The renderer tags these (canvas.js _markLeadIns) rather
+   than CSS guessing, because "bold at the start of a paragraph ending in a
+   colon" is not expressible as a selector.
+
+   The colon itself is hidden: the visual break does the work the punctuation
+   was standing in for. Sans, not serif, so it reads as apparatus rather than
+   prose — same register as the h4 labels above. */
+.doc .doc-lead-in {
+    font-family: var(--doc-sans);
+    font-size: 0.72em;
+    font-weight: 650;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    /* Nudge onto the serif baseline: at 0.72em the cap height sits low. */
+    position: relative;
+    top: -0.06em;
+    margin-right: 0.5em;
+}
+
+.doc .doc-lead-in::after {
+    content: "";
+}
+
+/* -------------------------------------------------------------------------
+   Lists
+
+   Markers hang in the margin so the text edge stays flush with the
+   paragraphs above and below it. A list that indents its text breaks the
+   left rule of the column for no reason.
+   ------------------------------------------------------------------------- */
+
+.doc ul,
+.doc ol {
+    margin: 0 0 var(--doc-rhythm);
+    padding-left: 1.35em;
+}
+
+.doc li {
+    margin-bottom: calc(var(--doc-rhythm) * 0.3);
+}
+
+.doc li:last-child {
+    margin-bottom: 0;
+}
+
+.doc li > ul,
+.doc li > ol {
+    margin-top: calc(var(--doc-rhythm) * 0.3);
+    margin-bottom: 0;
+}
+
+.doc ul { list-style: none; }
+
+/* Custom bullet: a small em-dash-weight rule, set in the accent. A round
+   disc at this type size is heavier than the text it introduces. */
+.doc ul > li {
+    position: relative;
+}
+
+.doc ul > li::before {
+    content: "";
+    position: absolute;
+    left: -1.1em;
+    top: 0.72em;
+    width: 0.5em;
+    height: 1px;
+    background: var(--text-muted);
+}
+
+.doc ol {
+    list-style: decimal;
+}
+
+.doc ol > li::marker {
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+/* -------------------------------------------------------------------------
+   Pull quotes
+
+   Not the chat transcript's indent-with-a-bar. In a document, a blockquote
+   is almost always a quotation being *featured* — so it gets the treatment
+   from the reference layout: larger, italic, an accent rule, and real air
+   around it. The AI's own aside and a quoted source both read correctly
+   this way.
+   ------------------------------------------------------------------------- */
+
+.doc blockquote {
+    margin: calc(var(--doc-rhythm) * 1.25) 0;
+    padding: 0 0 0 1.4em;
+    border-left: 2px solid var(--participant-ai);
+    font-size: 1.15em;
+    font-style: italic;
+    line-height: 1.45;
+    color: var(--text-primary);
+}
+
+.doc blockquote p {
+    margin-bottom: calc(var(--doc-rhythm) * 0.5);
+}
+
+.doc blockquote p:last-child {
+    margin-bottom: 0;
+}
+
+/* An attribution line — the last paragraph of a quote when it opens with an
+   em dash — drops back to apparatus register. */
+.doc blockquote .doc-attribution {
+    font-family: var(--doc-sans);
+    font-style: normal;
+    font-size: 0.62em;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+/* -------------------------------------------------------------------------
+   Tables
+
+   Rules, not a grid. Boxing every cell draws the eye to the container; the
+   reference layout and every newspaper table use horizontal rules only,
+   which lets the numbers themselves carry the structure. Tabular figures so
+   columns of digits actually align.
+   ------------------------------------------------------------------------- */
+
+.doc table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: var(--doc-rhythm) 0;
+    font-size: 0.92em;
+    font-variant-numeric: tabular-nums;
+}
+
+.doc th {
+    font-family: var(--doc-sans);
+    font-size: 0.72em;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    text-align: left;
+    padding: 0 0.9em calc(var(--doc-rhythm) * 0.3) 0;
+    border-bottom: 1px solid var(--border-strong);
+}
+
+.doc td {
+    padding: calc(var(--doc-rhythm) * 0.35) 0.9em
+             calc(var(--doc-rhythm) * 0.35) 0;
+    border-bottom: 1px solid var(--border);
+    vertical-align: baseline;
+}
+
+.doc th:last-child,
+.doc td:last-child {
+    padding-right: 0;
+}
+
+.doc tr:last-child td {
+    border-bottom: none;
+}
+
+/* A table can legitimately want more room than the measure — it is data, not
+   prose. Let it scroll inside its own box rather than forcing the column
+   wider or clipping it. */
+.doc .doc-table-scroll {
+    overflow-x: auto;
+    margin: var(--doc-rhythm) 0;
+}
+
+.doc .doc-table-scroll > table {
+    margin: 0;
+}
+
+/* -------------------------------------------------------------------------
+   Rules and section breaks
+   ------------------------------------------------------------------------- */
+
+.doc hr {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: calc(var(--doc-rhythm) * 2) 0;
+}
+
+/* -------------------------------------------------------------------------
+   Links
+   ------------------------------------------------------------------------- */
+
+.doc a {
+    color: var(--link);
+    text-decoration: underline;
+    /* An underline that sits off the baseline and yields to descenders —
+       legible as a link without cutting through the letterforms. */
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.16em;
+    text-decoration-color: color-mix(in srgb, var(--link) 45%, transparent);
+}
+
+.doc a:hover {
+    color: var(--interactive-strong);
+    text-decoration-color: currentColor;
+}
+
+/* -------------------------------------------------------------------------
+   Code
+
+   Stays mono and stays on --bg-code. The one place the serif steps aside
+   completely: code is not prose and should not pretend to be.
+   ------------------------------------------------------------------------- */
+
+.doc code {
+    font-family: var(--doc-mono);
+    font-size: 0.85em;
+    background: var(--bg-code);
+    padding: 0.12em 0.35em;
+    border-radius: 3px;
+}
+
+.doc pre {
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1em 1.1em;
+    margin: var(--doc-rhythm) 0;
+    overflow-x: auto;
+}
+
+.doc pre code {
+    background: none;
+    padding: 0;
+    font-size: 0.82em;
+    line-height: 1.55;
+}
+
+/* -------------------------------------------------------------------------
+   Images
+   ------------------------------------------------------------------------- */
+
+.doc img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 6px;
+    margin: var(--doc-rhythm) 0;
+}
+
+/* =========================================================================
+   THE COMPONENT VOCABULARY
+
+   Three blocks, authored by the AI as <callout>, <stat>/<stat-row>, and
+   <aside>, rewritten by canvasdoc.js into the classes below.
+
+   The rule that governs all of them: THE DOM IS THE SAME IN BOTH MODES.
+   Only CSS differs. That is what makes a magazine document degrade — on a
+   phone, in print, in the archive, or read in book mode, a stat becomes a
+   labelled line and a margin note falls into the column. Arrangement is
+   lost; nothing else is. Same floor principle as the base typography: the
+   failure mode is "plainer", never "broken".
+
+   `.doc-demoted` is set by the renderer when a rich block was authored in
+   book mode. Book mode gets callouts and nothing else — a document that is
+   read start to finish has one thing worth pulling out, not a dashboard —
+   but the content is demoted rather than dropped.
+   ========================================================================= */
+
+/* -------------------------------------------------------------------------
+   Callout — the one emphasis block available in both modes.
+
+   Deliberately the only thing in book mode, and deliberately expensive to
+   use twice: it carries a fill AND a rule AND its own spacing, so a
+   document with three of them looks obviously wrong. That is the design
+   doing the enforcement the tool description only asks for.
+   ------------------------------------------------------------------------- */
+
+.doc .doc-callout {
+    margin: calc(var(--doc-rhythm) * 1.5) 0;
+    padding: calc(var(--doc-rhythm) * 0.85) calc(var(--doc-rhythm) * 1);
+    border-left: 3px solid var(--emphasis);
+    border-radius: 0 6px 6px 0;
+    background: var(--fill-emphasis);
+    font-size: 1.05em;
+    line-height: 1.5;
+}
+
+.doc .doc-callout > *:first-child { margin-top: 0; }
+.doc .doc-callout > *:last-child { margin-bottom: 0; }
+
+/* A callout is already the loud thing; a heading inside it should label,
+   not compete. */
+.doc .doc-callout h1,
+.doc .doc-callout h2,
+.doc .doc-callout h3 {
+    font-family: var(--doc-sans);
+    font-size: 0.72em;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    margin: 0 0 calc(var(--doc-rhythm) * 0.35);
+}
+
+/* -------------------------------------------------------------------------
+   Stats — scale contrast, which is the cheapest cure for a flat page.
+
+   A document where every element is a prose block at a similar size has one
+   entry point (the title) and then a uniform grey column. A number at
+   display size gives the eye somewhere to land before it starts reading.
+   That is the entire justification for this component.
+   ------------------------------------------------------------------------- */
+
+.doc .doc-stat-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--doc-rhythm) * 1.25);
+    margin: calc(var(--doc-rhythm) * 1.5) 0;
+    padding: calc(var(--doc-rhythm) * 0.75) 0;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+}
+
+.doc .doc-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15em;
+    min-width: 0;
+}
+
+.doc .doc-stat-value {
+    font-size: 2.6em;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    color: var(--emphasis);
+    /* Lining, tabular figures: these are numbers being read as numbers. */
+    font-variant-numeric: lining-nums tabular-nums;
+}
+
+.doc .doc-stat-label {
+    font-family: var(--doc-sans);
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+}
+
+.doc .doc-stat-note {
+    font-size: 0.85em;
+    color: var(--text-muted);
+}
+
+/* -------------------------------------------------------------------------
+   Asides — the margin note.
+
+   The one component that is genuinely about POSITION rather than scale, and
+   the reason the base stylesheet holds its measure instead of letting text
+   fill the pane: that reserved whitespace is this. In the column by
+   default; floated into the margin only when there is a margin to float
+   into (see the container query below).
+   ------------------------------------------------------------------------- */
+
+.doc .doc-aside {
+    margin: calc(var(--doc-rhythm) * 1.25) 0;
+    padding-left: 1.1em;
+    border-left: 2px solid var(--border-strong);
+    font-family: var(--doc-sans);
+    font-size: 0.82em;
+    line-height: 1.5;
+    color: var(--text-secondary);
+}
+
+.doc .doc-aside > *:first-child { margin-top: 0; }
+.doc .doc-aside > *:last-child { margin-bottom: 0; }
+
+/* -------------------------------------------------------------------------
+   Book-mode demotion
+
+   Stats and asides authored in book mode. The row loses its rules and its
+   display scale and sets as labelled lines — the same shape the lead-in
+   label pass produces, so a demoted stat is indistinguishable from prose
+   the author could have written by hand. Which is the point: choosing the
+   quieter mode should never look like a rendering failure.
+   ------------------------------------------------------------------------- */
+
+.doc .doc-stat-row.doc-demoted {
+    display: block;
+    border: none;
+    padding: 0;
+    margin: 0 0 var(--doc-rhythm);
+}
+
+.doc .doc-stat-row.doc-demoted .doc-stat {
+    display: block;
+    margin-bottom: calc(var(--doc-rhythm) * 0.3);
+}
+
+.doc .doc-stat-row.doc-demoted .doc-stat-value {
+    font-size: 1em;
+    font-weight: 650;
+    color: var(--text-primary);
+    margin-right: 0.4em;
+}
+
+.doc .doc-stat-row.doc-demoted .doc-stat-label,
+.doc .doc-stat-row.doc-demoted .doc-stat-note {
+    display: inline;
+    font-size: 0.9em;
+    text-transform: none;
+    letter-spacing: 0;
+    font-family: var(--doc-serif);
+    color: var(--text-secondary);
+}
+
+.doc .doc-stat-row.doc-demoted .doc-stat-note::before { content: " ("; }
+.doc .doc-stat-row.doc-demoted .doc-stat-note::after { content: ")"; }
+
+/* -------------------------------------------------------------------------
+   Omitted images
+
+   Images are not supported yet (hotlinks rot, and the archive
+   is meant to outlive them). The sanitizer replaces one with its alt text
+   so the document still says what was meant to be there, rather than
+   showing a broken glyph or silently losing the reference.
+   ------------------------------------------------------------------------- */
+
+.doc .doc-image-omitted {
+    font-style: italic;
+    color: var(--text-muted);
+    font-size: 0.9em;
+}
+
+.doc .doc-image-omitted::before { content: "["; }
+.doc .doc-image-omitted::after { content: "]"; }
+
+/* Unknown component tags, if the transform pass ever fails to run: at least
+   let them be blocks rather than collapsing into a run of inline text. */
+.doc callout,
+.doc stat-row {
+    display: block;
+}
+
+/* =========================================================================
+   MAGAZINE MODE
+
+   Book mode is read; magazine mode is scanned. The difference in this file
+   is one thing: magazine documents get a margin track, and asides move into
+   it. Everything else — type ramp, tokens, measure — is shared, because
+   this is one design system with two arrangements, not two designs.
+
+   Gated on a CONTAINER query, so the layout follows the pane's width rather
+   than the window's. That is what keeps magazine mode from depending on the
+   wide toggle: it collapses to the book arrangement on its own whenever
+   there isn't room, and nobody has to find a button for a document to be
+   readable.
+   ========================================================================= */
+
+@container doc (min-width: 60rem) {
+    .doc--magazine {
+        /* The column stays where it is; the extra width becomes a reserved
+           margin track on the right. */
+        max-width: calc(var(--doc-measure) + var(--doc-gutter) + var(--doc-margin-col));
+        padding-right: calc(var(--doc-gutter) + var(--doc-margin-col));
+    }
+
+    /* Float rather than grid: a margin note has to sit beside the passage it
+       annotates, and grid auto-placement would give it its own row and open a
+       hole in the text. Floats put it where it was authored, which is the
+       whole point of a margin note. */
+    .doc--magazine .doc-aside {
+        float: right;
+        clear: right;
+        width: var(--doc-margin-col);
+        margin: 0.35em calc((var(--doc-gutter) + var(--doc-margin-col)) * -1)
+                var(--doc-rhythm) var(--doc-gutter);
+        padding-left: 0;
+        border-left: none;
+        border-top: 1px solid var(--border-strong);
+        padding-top: 0.5em;
+    }
+
+    /* Stats get more room to breathe once the page is wide enough to carry
+       them; they stay in the main column rather than the margin, because a
+       headline number is the page's entry point and belongs in the reading
+       path. */
+    .doc--magazine .doc-stat-value {
+        font-size: 3em;
+    }
+}
+
+/* Magazine documents are denser by nature — more sections, more entry
+   points — so their section heads work harder than a book's. */
+.doc--magazine h2 {
+    padding-bottom: calc(var(--doc-rhythm) * 0.25);
+    border-bottom: 1px solid var(--border);
+}
+
+/* =========================================================================
+   Newspaper mode — an EDITION: finite, delivered, concluded
+
+   The third arrangement (Newspaper Mode). Same DOM, same tokens,
+   same components as the other two — the degradation contract holds: read
+   in book mode, on a phone, in print, or out of the archive, an edition is
+   still a well-set page. What this section adds is a layout GRAMMAR:
+   structure over decoration, rules over boxes, ink over color. Content
+   sits ON the page, separated by hairlines and whitespace — never in
+   floating containers.
+
+   The masthead (h1) is deliberately the most typographically assertive
+   element in the app; everything else is quieter than book mode, because a
+   paper's authority is its restraint. The end-mark is generated by the
+   mode itself so finiteness is a property of the arrangement, not an
+   authoring habit.
+   ========================================================================= */
+
+/* Square corners are this mode's signature even where the app rounds. */
+.doc--newspaper .doc-callout,
+.doc--newspaper .doc-aside,
+.doc--newspaper .doc-table-scroll,
+.doc--newspaper pre,
+.doc--newspaper img {
+    border-radius: 0;
+}
+
+/* The masthead: huge, centered, between a hairline and a heavy double
+   rule — the classic flag. The most assertive type anywhere in the app. */
+.doc--newspaper h1 {
+    font-size: 3.4em;
+    font-weight: 700;
+    text-align: center;
+    letter-spacing: 0.01em;
+    margin-top: 0;
+    padding: calc(var(--doc-rhythm) * 0.5) 0 calc(var(--doc-rhythm) * 0.4);
+    border-top: 1px solid var(--border-strong);
+    border-bottom: 4px double var(--border-strong);
+    margin-bottom: 0;
+}
+
+/* The folio line: the paragraph directly after the masthead sets as agate —
+   date · edition number · schedule — centered in the data register, closed
+   by its own hairline. (Same promotion pattern as h1+p elsewhere in this
+   file, pointed at a different job.) */
+.doc--newspaper h1 + p {
+    font-family: var(--doc-mono);
+    font-size: 0.72em;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    text-align: center;
+    color: var(--text-secondary);
+    padding: calc(var(--doc-rhythm) * 0.35) 0;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: calc(var(--doc-rhythm) * 1.5);
+}
+
+/* Section heads: understated ruled labels — a hairline and small caps in
+   the utility style. The sections breathe; the masthead is the constant. */
+.doc--newspaper h2 {
+    font-family: var(--doc-sans);
+    font-size: 0.8em;
+    font-weight: 650;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    border-top: 1px solid var(--border-strong);
+    border-bottom: none;
+    padding-top: calc(var(--doc-rhythm) * 0.4);
+    margin-top: calc(var(--doc-rhythm) * 1.6);
+}
+
+/* Story headlines inside a section stay serif but step down — the masthead
+   owns display scale in this mode. */
+.doc--newspaper h3 {
+    font-size: 1.15em;
+    margin-top: calc(var(--doc-rhythm) * 0.9);
+}
+
+/* ── The front page: hierarchy, not uniformity ────────────────────────────
+   A broadsheet is scannable because its headlines are NOT all the same
+   size — one story owns the top of the page and everything else is
+   visibly subordinate. With two dozen stories in an edition, a flat run
+   of identical headlines is a wall of text; this is the difference
+   between a page and a list. All hooks are plain elements, so every other
+   mode renders them as ordinary content (the degradation contract). */
+
+/* The lead. One per edition, above the columns, full measure. */
+.doc--newspaper .np-lead {
+    margin-bottom: calc(var(--doc-rhythm) * 1.2);
+    padding-bottom: calc(var(--doc-rhythm) * 0.8);
+    border-bottom: 3px double var(--border-strong);
+}
+
+.doc--newspaper .np-lead > h3 {
+    font-size: 2.5em;
+    line-height: 1.06;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    text-align: center;
+    margin-top: calc(var(--doc-rhythm) * 0.3);
+    text-wrap: balance;
+}
+
+/* A second tier for stories that matter but don't lead. */
+.doc--newspaper .np-major > h3 {
+    font-size: 1.6em;
+    line-height: 1.15;
+    text-wrap: balance;
+}
+
+/* Kicker: the small standing label above a headline that tells you what
+   beat you are in ("CITY HALL"). Sits tight to its headline. */
+.doc--newspaper .np-kicker {
+    font-family: var(--doc-sans);
+    font-size: 0.68em;
+    font-weight: 650;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    margin-bottom: calc(var(--doc-rhythm) * -0.5);
+}
+
+.doc--newspaper .np-lead .np-kicker {
+    text-align: center;
+}
+
+/* Deck: the italic line under a lead headline that finishes the thought
+   the headline started. */
+.doc--newspaper .np-deck {
+    font-style: italic;
+    font-size: 1.05em;
+    line-height: 1.4;
+    color: var(--text-secondary);
+    text-align: center;
+    max-width: 42ch;
+    margin: calc(var(--doc-rhythm) * 0.5) auto 0;
+    text-wrap: balance;
+}
+
+/* Dateline: the place a story is filed from, opening its first paragraph.
+   Inline, so it reads as part of the prose, not as a label above it. */
+.doc--newspaper .np-dateline {
+    font-family: var(--doc-sans);
+    font-size: 0.82em;
+    font-weight: 650;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+/* Byline: only reprints carry one — the paper's own copy is unsigned
+   because the whole edition is the editor's. */
+.doc--newspaper .np-byline {
+    font-family: var(--doc-sans);
+    font-size: 0.72em;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    margin-top: calc(var(--doc-rhythm) * 0.2);
+}
+
+/* Briefs: short items stacked in a ruled column, the way a paper handles
+   things worth knowing but not worth a story. */
+.doc--newspaper .np-briefs > * + * {
+    border-top: 1px solid var(--border);
+    padding-top: calc(var(--doc-rhythm) * 0.5);
+    margin-top: calc(var(--doc-rhythm) * 0.5);
+}
+
+.doc--newspaper .np-briefs h3 {
+    font-size: 0.95em;
+    margin-top: 0;
+}
+
+/* Art: reserved for generated illustration. Nothing renders here today —
+   the paper has no images, because getting them would mean fetching
+   article pages, which the architecture refuses. The slot exists so the
+   page arrangement doesn't have to be rebuilt when illustration arrives;
+   a broadsheet of this era ran one or two dominant images, not many. */
+.doc--newspaper .np-art {
+    margin: calc(var(--doc-rhythm) * 0.8) 0;
+}
+
+.doc--newspaper .np-art img {
+    width: 100%;
+    filter: grayscale(1) contrast(1.08);
+}
+
+.doc--newspaper .np-art figcaption {
+    font-family: var(--doc-sans);
+    font-size: 0.72em;
+    line-height: 1.4;
+    color: var(--text-secondary);
+    padding-top: calc(var(--doc-rhythm) * 0.3);
+    border-top: 1px solid var(--border);
+    margin-top: calc(var(--doc-rhythm) * 0.3);
+}
+
+/* Ink, not link-farm blue. Editions contain no links at all (by
+   design — the story is finished where it sits); this styling is defensive,
+   for non-edition documents composed in newspaper mode, and keeps any
+   stray anchor footnote-weight: hairline underline, inheriting text color. */
+.doc--newspaper a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--border-strong);
+    text-underline-offset: 2px;
+}
+
+/* Callouts flatten from a filled card to a ruled passage — content ON the
+   page, not IN a box. */
+.doc--newspaper .doc-callout {
+    background: none;
+    border-left: none;
+    border-top: 1px solid var(--border-strong);
+    border-bottom: 1px solid var(--border-strong);
+    padding: calc(var(--doc-rhythm) * 0.6) 0;
+}
+
+/* Optional class hooks (documented in the tool description). All are plain
+   divs/sections in the DOM, so every other mode renders them as ordinary
+   content — the degradation contract again. */
+
+/* The data register: watch ticker, agate lists. Mono, tight, tabular. */
+.doc--newspaper .np-data {
+    font-family: var(--doc-mono);
+    font-size: 0.8em;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+}
+
+/* The editor's column: ruled off under a heavier rule, name line (h3) in
+   small display, body slightly indented to mark the voice shift — a column,
+   not a component. */
+.doc--newspaper .np-corner {
+    border-top: 3px double var(--border-strong);
+    margin-top: calc(var(--doc-rhythm) * 1.5);
+    padding-top: calc(var(--doc-rhythm) * 0.5);
+}
+
+.doc--newspaper .np-corner > h3:first-child {
+    font-family: var(--doc-serif);
+    font-size: 1em;
+    font-style: italic;
+    font-weight: 650;
+    letter-spacing: 0.02em;
+    margin-top: 0;
+}
+
+.doc--newspaper .np-corner p {
+    margin-left: calc(var(--doc-rhythm) * 0.9);
+}
+
+/* Corrections: calm and institutional — a thin ruled box, never the app's
+   alert styling. Corrections are practice, not exceptions. */
+.doc--newspaper .np-corrections {
+    border: 1px solid var(--border-strong);
+    padding: calc(var(--doc-rhythm) * 0.5) calc(var(--doc-rhythm) * 0.75);
+    margin: var(--doc-rhythm) 0;
+    font-size: 0.9em;
+}
+
+/* The colophon: the accounting block, full measure, data register. Its
+   final line is typeset exactly like every other line — the deadpan is the
+   point; nothing here is emphasized. */
+.doc--newspaper .np-colophon {
+    border-top: 1px solid var(--border-strong);
+    margin-top: calc(var(--doc-rhythm) * 1.5);
+    padding-top: calc(var(--doc-rhythm) * 0.5);
+    font-family: var(--doc-mono);
+    font-size: 0.78em;
+    line-height: 1.5;
+    color: var(--text-secondary);
+}
+
+/* The personal insert: the viewer's own small region,
+   slipped inside the paper — server-filtered, so it only ever renders for
+   its addressee. Ruled off like a section but visibly *inserted*: a heavier
+   top rule and a light inset, the way a folded flyer sits in a broadsheet.
+   Styled at .doc level (not only .doc--newspaper) so an insert appended to
+   any document still reads as a distinct region. */
+.doc .np-insert {
+    border-top: 3px double var(--border-strong);
+    margin-top: calc(var(--doc-rhythm) * 1.5);
+    padding-top: calc(var(--doc-rhythm) * 0.5);
+}
+
+.doc .np-insert-label {
+    font-family: var(--doc-sans);
+    font-size: 0.75em;
+    font-weight: 650;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    margin: 0 0 calc(var(--doc-rhythm) * 0.5);
+}
+
+/* The insert body is a full rendered document with its wrapper classes
+   stripped; the inset margin is what marks it as riding inside the page. */
+.doc .np-insert-body {
+    margin-left: calc(var(--doc-rhythm) * 0.9);
+    font-size: 0.95em;
+}
+
+.doc .np-insert-body h1 {
+    /* An insert never re-flies the masthead: its h1 sets as a story head. */
+    font-size: 1.3em;
+    text-align: left;
+    border: none;
+    padding: 0;
+    margin-bottom: calc(var(--doc-rhythm) * 0.5);
+}
+
+/* ...and the paragraph after it is prose, not a second folio line (undo the
+   newspaper h1+p agate promotion, which would otherwise reach in here). */
+.doc .np-insert-body h1 + p {
+    font-family: var(--doc-serif);
+    font-size: 1em;
+    letter-spacing: normal;
+    text-transform: none;
+    text-align: left;
+    color: var(--text-primary);
+    border-bottom: none;
+    padding: 0;
+    margin-bottom: var(--doc-rhythm);
+}
+
+/* The edition ends: an end-mark, then nothing. Generated by the mode so
+   every edition concludes by construction — no bottom padding implying
+   more, no related-content, no affordance suggesting continuation. */
+.doc--newspaper::after {
+    content: "∎";
+    display: block;
+    text-align: center;
+    margin-top: calc(var(--doc-rhythm) * 1.25);
+    color: var(--text-secondary);
+}
+
+/* Two-column body where the pane allows it, with a hairline column rule —
+   the container decides, exactly as magazine's margin track does. Collapses
+   to a single column on narrow panes with nothing lost. */
+@container doc (min-width: 60rem) {
+    .doc--newspaper .np-columns {
+        column-count: 2;
+        column-gap: calc(var(--doc-gutter) * 1.2);
+        column-rule: 1px solid var(--border);
+    }
+
+    .doc--newspaper .np-columns p {
+        break-inside: avoid-column;
+    }
+}
+
+/* On paper, the paper is already a paper: keep the rules, drop nothing.
+   (Print inherits the book arrangement for columns automatically since the
+   container query cannot match.) */
+@media print {
+    .doc--newspaper h1 {
+        border-color: #000;
+    }
+
+    .doc--newspaper::after {
+        color: #000;
+    }
+
+    /* Printed, this is the only place the paper gets to be a real
+       broadsheet: the container query can't match on paper, so the body
+       sets in columns here instead. The lead spans them, as it should. */
+    .doc--newspaper .np-columns {
+        column-count: 2;
+        column-gap: 2em;
+        column-rule: 1px solid #999;
+    }
+
+    .doc--newspaper .np-lead,
+    .doc--newspaper .np-lead > h3,
+    .doc--newspaper .np-deck {
+        column-span: all;
+        border-color: #000;
+    }
+
+    /* Rules and register go to true black; a story never breaks across a
+       column mid-headline. */
+    .doc--newspaper h2,
+    .doc--newspaper .np-corner,
+    .doc--newspaper .np-colophon {
+        border-color: #000;
+    }
+
+    .doc--newspaper h3 {
+        break-after: avoid-column;
+    }
+
+    .doc--newspaper .np-lead,
+    .doc--newspaper .np-briefs > * {
+        break-inside: avoid;
+    }
+}
+
+/* -------------------------------------------------------------------------
+   Wide mode
+
+   When the pane is opened wide, the measure does NOT grow — the column
+   stays put and the extra width becomes margin. In magazine mode that
+   margin is now occupied; in book mode it stays whitespace. Type steps up
+   slightly because the surrounding air can carry it.
+   ------------------------------------------------------------------------- */
+
+:host(.wide) .doc {
+    font-size: 1.125rem;    /* 18px */
+    --doc-measure: 70ch;
+}
+
+/* -------------------------------------------------------------------------
+   Narrow / mobile
+
+   The canvas is a full-screen overlay here. Drop the display sizes, which
+   are calibrated for a wide column and become shouty in a phone's width.
+   ------------------------------------------------------------------------- */
+
+@media (max-width: 768px) {
+    .doc {
+        font-size: 1rem;
+        --doc-rhythm: 1.35rem;
+    }
+
+    .doc h1 { font-size: 1.9em; }
+    .doc h2 { font-size: 1.35em; }
+    .doc h1 + p { font-size: 1.1em; }
+    .doc blockquote { font-size: 1.05em; }
+
+    /* The masthead steps down with the page but keeps its flag rules; the
+       folio and section labels already size in em so they follow. */
+    .doc--newspaper h1 { font-size: 2.2em; }
+    .doc--newspaper h1 + p { font-size: 0.68em; }
+    .doc--newspaper h2 { font-size: 0.78em; }
+
+    /* The hierarchy compresses but does not collapse — a lead that reads
+       the same size as everything else is the wall this exists to avoid. */
+    .doc--newspaper .np-lead > h3 { font-size: 1.75em; }
+    .doc--newspaper .np-major > h3 { font-size: 1.3em; }
+    .doc--newspaper .np-deck { font-size: 1em; }
+
+    /* A phone is always the book arrangement — the container query above
+       cannot match at this width anyway, so this only has to bring the
+       display sizes down. Stats stack rather than sitting in a row. */
+    .doc .doc-stat-row {
+        gap: calc(var(--doc-rhythm) * 0.75);
+    }
+
+    .doc .doc-stat-value { font-size: 2em; }
+}
+
+/* -------------------------------------------------------------------------
+   Print
+
+   Documents are the one part of this system anyone would plausibly want on
+   paper. Cheap to support, since the layout is already a single column.
+   ------------------------------------------------------------------------- */
+
+@media print {
+    .doc {
+        max-width: none;
+        font-size: 11pt;
+        color: #000;
+    }
+
+    /* Paper is a book. A magazine document prints as the book arrangement:
+       the margin track collapses and asides return to the column. This is
+       the degradation contract paying off — no separate print layout was
+       needed, because the DOM is already the same in both modes. */
+    .doc--magazine {
+        max-width: none;
+        padding-right: 0;
+    }
+
+    .doc--magazine .doc-aside {
+        float: none;
+        width: auto;
+        margin: 1em 0;
+        padding-left: 1.1em;
+        border-left: 2px solid #999;
+        border-top: none;
+    }
+
+    .doc .doc-callout {
+        background: none;
+        border-left: 3px solid #000;
+    }
+
+    .doc .doc-stat-value {
+        color: #000;
+    }
+
+    .doc .doc-stat-row {
+        break-inside: avoid;
+    }
+
+    .doc a {
+        color: #000;
+        text-decoration: underline;
+    }
+
+    .doc pre,
+    .doc blockquote,
+    .doc table {
+        break-inside: avoid;
+    }
+
+    .doc h1,
+    .doc h2,
+    .doc h3 {
+        break-after: avoid;
+    }
+}
+
+/* -------------------------------------------------------------------------
+   Reduced motion / reduced transparency are irrelevant here (no animation,
+   no translucency), but forced-colors is not: a high-contrast OS theme
+   replaces our tokens wholesale, and the accent rules become invisible
+   without a system-color fallback.
+   ------------------------------------------------------------------------- */
+
+@media (forced-colors: active) {
+    .doc blockquote {
+        border-left-color: Highlight;
+    }
+
+    .doc ul > li::before {
+        background: CanvasText;
+    }
+}

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Narrative Buffer - Dev Tools</title>
+    <link rel="stylesheet" href="/static/dev/dev-common.css">
+    <style>
+        .slot-badge {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 12px;
+            flex-shrink: 0;
+            background: rgba(136, 136, 136, 0.15);
+            color: var(--text-dim);
+        }
+        .slot-newest {
+            background: rgba(74, 222, 128, 0.2);
+            color: var(--success);
+        }
+        .sentence-card {
+            display: flex;
+            gap: 12px;
+            align-items: flex-start;
+        }
+        .sentence-text {
+            font-size: 13px;
+            line-height: 1.5;
+            color: var(--text);
+        }
+    </style>
+</head>
+<body>
+    <div class="dev-header">
+        <a href="/dev" class="back-link">&larr; Dev Tools</a>
+        <h1>Narrative Buffer</h1>
+        <span class="subtitle">Rolling window of conversation arcs</span>
+        <div class="spacer"></div>
+        <span class="stat-value" id="sentence-count">0</span>
+        <span class="stat-label">/ 6 slots</span>
+        <span class="timestamp" id="last-update" style="margin-left:12px"></span>
+        <div class="status-dot"></div>
+    </div>
+    <div class="dev-content">
+        <div id="sentences" class="scroll-container">
+            <div class="empty-state">Waiting for narrative buffer data...</div>
+        </div>
+    </div>
+
+    <script src="/static/dev/dev-common.js"></script>
+    <script>
+    DevConnection.on('dev_narrative_buffer', (msg) => {
+        const sentences = msg.sentences || [];
+        const timestamp = msg.timestamp || '';
+
+        document.getElementById('sentence-count').textContent = sentences.length;
+        document.getElementById('last-update').textContent = DevUtils.formatTime(timestamp);
+
+        const container = document.getElementById('sentences');
+        container.innerHTML = '';
+
+        if (sentences.length === 0) {
+            container.innerHTML = '<div class="empty-state">Narrative buffer is empty</div>';
+            return;
+        }
+
+        sentences.forEach((sentence, index) => {
+            const card = document.createElement('div');
+            card.className = 'card';
+
+            const inner = document.createElement('div');
+            inner.className = 'sentence-card';
+
+            const badge = document.createElement('div');
+            const isNewest = index === sentences.length - 1;
+            badge.className = 'slot-badge' + (isNewest ? ' slot-newest' : '');
+            badge.textContent = index + 1;
+            inner.appendChild(badge);
+
+            const text = document.createElement('div');
+            text.className = 'sentence-text';
+            text.textContent = sentence;
+            inner.appendChild(text);
+
+            card.appendChild(inner);
+            container.appendChild(card);
+        });
+    });
+    </script>
+</body>
+</html>

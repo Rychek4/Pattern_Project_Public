@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Pattern Project</title>
+
+    <!-- Markdown rendering. Both libraries are bundled under vendor/ (with
+         their licences) so the page needs no outside server to load. The
+         highlight.js theme lives in style.css and is driven by the theme
+         variables, so there is no stylesheet to swap. -->
+    <script src="/static/vendor/marked.min.js"></script>
+    <script src="/static/vendor/highlight.min.js"></script>
+
+    <link rel="stylesheet" href="/static/css/style.css">
+
+    <!-- Syntax highlighting theme: token-driven, shared with the canvas
+         document shadow root (canvas.js adopts it there by reading this
+         tag's stamped href). -->
+    <link id="hljs-theme-css" rel="stylesheet" href="/static/css/highlight-theme.css">
+
+    <!-- Canvas document typography. Deliberately NOT applied to this
+         document: canvas.js fetches it and adopts it into each document's
+         shadow root, so it uses bare element selectors and must not reach
+         the app. Preloaded so the first presented document paints styled;
+         the id is how canvas.js reads the cache-busted URL. -->
+    <link id="canvas-doc-css" rel="preload" as="style" href="/static/css/canvas-document.css">
+</head>
+<body>
+    <!-- Header -->
+    <header id="header">
+        <div class="header-left">
+            <button id="process-panel-expand" class="header-btn hidden" title="Show process panel">&#x25B6;</button>
+            <span class="header-title">Pattern</span>
+            <span id="session-timer" class="header-chip">0:00</span>
+        </div>
+        <div class="header-center">
+            <!--
+              Model + effort selectors. Options are populated by app.js from
+              the 'state' payload (config.SELECTABLE_MODELS + per-model effort
+              capabilities) so the lists stay in sync with the backend and the
+              effort dropdown only ever offers levels the chosen model honors.
+              Conversation and action pulse are tuned independently. There is no
+              thinking on/off toggle — effort is the dial (thinking is always on).
+            -->
+            <label class="header-control" title="Model + reasoning effort for human-facing conversation">
+                <span class="label-text">Chat</span>
+                <select id="model-select"></select>
+                <select id="conversation-effort-select"></select>
+            </label>
+            <label class="header-control" title="Model + reasoning effort for autonomous action pulses">
+                <span class="label-text">Action pulse</span>
+                <select id="action-pulse-model-select"></select>
+                <select id="action-pulse-effort-select"></select>
+            </label>
+            <label class="header-control">
+                <span class="label-text">Pulse:</span>
+                <select id="pulse-type-select">
+                    <option value="reflective">Reflective</option>
+                    <option value="action">Action</option>
+                </select>
+            </label>
+            <button id="pulse-now-btn" class="header-btn" title="Fire pulse now">Pulse</button>
+            <a id="calendar-link" class="header-btn" href="/calendar" title="Pulse calendar">Calendar</a>
+            <a id="prompt-export-link" class="header-btn" href="/api/admin/last-prompt" target="_blank" rel="noopener" title="View the exact prompt sent to the API for the last round — message, pulse, or reminder (all passes, framed by injection source)">Prompt</a>
+            <button id="directive-btn" class="header-btn" title="Private directive">Directive</button>
+            <label class="header-control" title="Globally pause/resume all pulses">
+                <input type="checkbox" id="pulse-enabled-toggle" checked>
+                <span class="label-text">Pulses</span>
+            </label>
+        </div>
+        <div class="header-right">
+            <button id="canvas-expand" class="header-btn hidden" title="Show canvas">&#x25A4;</button>
+            <button id="theme-toggle" class="header-btn" title="Toggle theme">&#9790;</button>
+            <button id="logout-btn" class="header-btn" title="Logout">Logout</button>
+            <button id="presence-panel-expand" class="header-btn hidden" title="Show presence panel">&#x25C0;</button>
+        </div>
+    </header>
+
+    <!-- Main content: process panel + chat -->
+    <div id="main-content">
+        <!-- Process panel sidebar -->
+        <aside id="process-panel" class="process-panel">
+            <div class="process-panel-header">
+                <!-- Filled with the configured AI name when the first
+                     `state` message arrives (App.aiName, connection.js). -->
+                <span data-ai-name>AI</span>
+                <button id="process-panel-toggle" title="Toggle process panel">&#x25C0;</button>
+            </div>
+            <div id="process-panel-content" class="process-panel-content">
+                <!-- Nodes rendered here by process.js -->
+            </div>
+        </aside>
+
+        <!-- Chat column: transcript + status bar + composer share one flex
+             column so the input row centers against the message column (not
+             the viewport) and stays aligned when side panes open or close. -->
+        <div id="chat-column">
+            <main id="chat-container">
+                <div id="messages"></div>
+            </main>
+
+            <!-- Today's pulse schedule, one line. The month overlay below is
+                 the destination view; this is the ambient one — what's left
+                 today, visible without opening anything. Populated by
+                 pulsestrip.js, which hides it on a day with nothing on it. -->
+            <div id="pulse-strip" class="pulse-strip hidden">
+                <span class="pulse-strip-day">Today</span>
+                <div class="pulse-strip-items"></div>
+                <span class="pulse-strip-next"></span>
+                <button type="button" class="pulse-strip-more"
+                        title="Open the month view">month &#9656;</button>
+            </div>
+
+            <!-- Status bar -->
+            <div id="status-bar">
+                <span id="status-text">Connecting...</span>
+            </div>
+
+            <!-- Input area -->
+            <footer id="input-area">
+                <div id="image-preview" class="hidden">
+                    <span id="image-preview-text"></span>
+                    <button id="image-preview-clear" title="Remove image">&times;</button>
+                </div>
+                <div id="file-preview" class="hidden">
+                    <span id="file-preview-text"></span>
+                    <button id="file-preview-clear" title="Remove file">&times;</button>
+                </div>
+                <div id="input-row">
+                    <!-- Attach. The same image/file paths as drag-drop and paste,
+                         reachable by tap on a phone where there is nothing to drag
+                         from. The real <input type="file"> stays hidden because it
+                         cannot be styled; the button forwards the click to it. -->
+                    <button id="attach-btn" title="Attach an image or file" aria-label="Attach an image or file" disabled>
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                            <line x1="12" y1="5" x2="12" y2="19"></line>
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                        </svg>
+                    </button>
+                    <input type="file" id="file-input" class="hidden"
+                           accept="image/*,.txt,.md,.json,.csv">
+                    <textarea id="chat-input" placeholder="Type a message..." rows="1" disabled></textarea>
+                    <!-- Tap-to-talk (the record→STT→brain→TTS cascade). Deprecated
+                         in favour of live voice: the button stays hidden;
+                         voice.js and the /voice/talk routes remain intact, and
+                         the per-message replay button is unaffected. Flip
+                         SHOW_CASCADE_BUTTON in voice.js to bring it back. -->
+                    <button id="voice-btn" class="hidden" title="Tap to talk">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                            <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                            <line x1="12" y1="19" x2="12" y2="23"></line>
+                            <line x1="8" y1="23" x2="16" y2="23"></line>
+                        </svg>
+                    </button>
+                    <!-- Live voice: opens the full-screen session. Hidden
+                         until live-voice.js confirms AudioWorklet +
+                         getUserMedia support. -->
+                    <button id="live-open-btn" class="hidden" title="Live voice" aria-label="Live voice">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                            <path d="M4 10v4"></path>
+                            <path d="M8 6v12"></path>
+                            <path d="M12 3v18"></path>
+                            <path d="M16 7v10"></path>
+                            <path d="M20 10v4"></path>
+                        </svg>
+                    </button>
+                    <button id="send-btn" disabled title="Send message">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M22 2L11 13"></path>
+                            <path d="M22 2L15 22L11 13L2 9L22 2Z"></path>
+                        </svg>
+                    </button>
+                    <button id="cancel-btn" class="hidden" title="Cancel">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                        </svg>
+                    </button>
+                </div>
+            </footer>
+        </div>
+
+        <!-- Canvas pane: side workspace for substantial output (documents
+             the AI presents via the present_document tool) with the Desk
+             (the human's own work in hand, desk.js) and the Shelf (the
+             standing inventory: projects, reading, watches) as further
+             tabs. Hidden until a document, desk or shelf item exists;
+             canvas.js manages open/collapse/close, the tabs, and a
+             session-scoped back stack. -->
+        <aside id="canvas-panel" class="canvas-panel hidden">
+            <div class="canvas-panel-header">
+                <button id="canvas-back" class="canvas-btn hidden" title="Previous document">&#x2190;</button>
+                <button id="canvas-forward" class="canvas-btn hidden" title="Next document">&#x2192;</button>
+                <span id="canvas-title"></span>
+                <button id="canvas-download" class="canvas-btn" title="Download document">&#x2913;</button>
+                <button id="canvas-wide" class="canvas-btn" title="Widen the canvas" aria-pressed="false">&#x25C1;&#x25B7;</button>
+                <button id="canvas-collapse" class="canvas-btn" title="Collapse canvas">&#x25B6;</button>
+                <button id="canvas-close" class="canvas-btn" title="Close canvas">&times;</button>
+            </div>
+            <div id="canvas-tabs" class="canvas-tabs" role="tablist">
+                <button id="canvas-tab-document" class="canvas-tab active" role="tab" aria-selected="true">Document</button>
+                <button id="canvas-tab-desk" class="canvas-tab hidden" role="tab" aria-selected="false">Desk</button>
+                <button id="canvas-tab-shelf" class="canvas-tab hidden" role="tab" aria-selected="false">The Shelf</button>
+            </div>
+            <div id="canvas-content" class="canvas-panel-content"></div>
+            <div id="canvas-desk" class="canvas-panel-content canvas-desk hidden" role="tabpanel"></div>
+            <div id="canvas-shelf" class="canvas-panel-content canvas-shelf hidden" role="tabpanel"></div>
+        </aside>
+
+        <!-- Presence panel sidebar (right) -->
+        <aside id="presence-panel" class="presence-panel">
+            <div class="presence-panel-header">
+                <button id="presence-panel-toggle" title="Toggle presence panel">&#x25B6;</button>
+                <span>Online</span>
+            </div>
+            <div id="presence-panel-content" class="presence-panel-content">
+                <!-- Rendered by presence.js -->
+            </div>
+        </aside>
+    </div>
+
+    <!-- Pulse calendar overlay. An in-page pop-over (not a navigation) so the
+         chat session/WebSocket/DOM stay intact when it's opened and closed. -->
+    <div id="calendar-overlay" class="pc-overlay hidden">
+        <div class="pc-backdrop" id="calendar-backdrop"></div>
+        <div class="pc-panel">
+            <button class="pc-close" id="calendar-close" title="Close">&times;</button>
+            <div id="calendar-mount"></div>
+        </div>
+    </div>
+
+    <div id="directive-overlay" class="pc-overlay hidden">
+        <div class="pc-backdrop" id="directive-backdrop"></div>
+        <div class="pc-panel directive-panel">
+            <button class="pc-close" id="directive-close" title="Close">&times;</button>
+            <h3 class="directive-title">Private directive</h3>
+            <textarea id="directive-text" rows="12" spellcheck="false" placeholder="Empty: nothing is injected."></textarea>
+            <div class="directive-footer">
+                <span id="directive-status" class="directive-status"></span>
+                <span class="directive-actions">
+                    <button id="directive-clear" class="header-btn">Clear</button>
+                    <button id="directive-save" class="header-btn">Save</button>
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Live voice overlay. One button: tap to open the session, tap to hang
+         up. The server's voice detection owns turn-taking in between. -->
+    <div id="live-overlay" class="pc-overlay hidden">
+        <div class="pc-backdrop"></div>
+        <div class="pc-panel live-panel">
+            <button class="pc-close" id="live-close" title="Close">&times;</button>
+            <div id="live-them" class="live-line live-them" aria-live="polite"></div>
+            <button id="live-btn" class="idle" aria-label="Tap to talk">
+                <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                    <line x1="12" y1="19" x2="12" y2="23"></line>
+                </svg>
+            </button>
+            <div id="live-state" class="live-state">Tap to talk</div>
+            <div id="live-tool" class="live-tool hidden"></div>
+            <div id="live-you" class="live-line live-you"></div>
+            <button id="live-back" class="live-back">Back to chat</button>
+        </div>
+    </div>
+
+    <script src="/static/js/connection.js"></script>
+    <script src="/static/js/process.js"></script>
+    <script src="/static/js/presence.js"></script>
+    <script src="/static/js/replay.js"></script>
+    <script src="/static/js/chat.js"></script>
+    <script src="/static/js/views.js"></script>
+    <script src="/static/js/cards.js"></script>
+    <script src="/static/js/canvasdoc.js"></script>
+    <script src="/static/js/desk.js"></script>
+    <script src="/static/js/canvas.js"></script>
+    <script src="/static/js/voice.js"></script>
+    <script src="/static/js/live-voice.js"></script>
+    <script src="/static/js/calendar.js"></script>
+    <script src="/static/js/pulsestrip.js"></script>
+    <script src="/static/js/app.js"></script>
+</body>
+</html>

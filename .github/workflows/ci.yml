@@ -1,0 +1,133 @@
+name: CI
+
+# Runs the test suite and a real install-start-stop on Linux and Windows.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.12"]
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install CPU-only PyTorch (Linux)
+        if: runner.os == 'Linux'
+        run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Run tests
+        run: python -m pytest -q -p no:cacheprovider
+
+  install:
+    name: Install and start (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    env:
+      PATTERN_SKIP_SETUP: "1"
+      PATTERN_GPU: "0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Write setup answers
+        shell: bash
+        run: |
+          cat > ci-answers.json <<'JSON'
+          {"where": "home", "ai_name": "Juniper", "user_name": "Sam O'Neil",
+           "username": "sam", "password": "correct horse 42",
+           "api_key": "sk-ant-ci-not-a-real-key", "timezone": "Europe/Berlin",
+           "profile": "lean", "blog": true}
+          JSON
+
+      - name: Run the installer (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          ./install.sh
+          ./pattern setup --answers ci-answers.json --skip-key-check
+
+      - name: Run the installer (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 || exit /b 1
+          call pattern.cmd setup --answers ci-answers.json --skip-key-check || exit /b 1
+
+      - name: Doctor, start, check, stop (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          ./pattern doctor --offline
+          ./pattern start
+          ./pattern status
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/health)
+          echo "health: $code"; [ "$code" = "200" ]
+          # A protected page must not be served without a login.
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/dev/memory-walk)
+          echo "protected page without login: $code"; [ "$code" = "401" ] || [ "$code" = "303" ]
+          code=$(curl -s -o /dev/null -w '%{http_code}' --data-urlencode 'username=sam' \
+                 --data-urlencode 'password=correct horse 42' http://127.0.0.1:8080/auth/login)
+          echo "login: $code"; [ "$code" = "200" ]
+          ./pattern stop
+          if ./pattern status; then echo "still running after stop"; exit 1; fi
+
+      - name: Doctor, start, check, stop (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          function Check($what, $ok) { Write-Host "$what"; if (-not $ok) { Write-Host "FAILED: $what"; exit 1 } }
+          .\pattern.cmd doctor --offline
+          Check "doctor exit code $LASTEXITCODE" ($LASTEXITCODE -eq 0)
+          .\pattern.cmd start
+          Check "start exit code $LASTEXITCODE" ($LASTEXITCODE -eq 0)
+          .\pattern.cmd status
+          $code = curl.exe -s -o NUL -w "%{http_code}" http://127.0.0.1:8080/health
+          Check "health: $code" ($code -eq "200")
+          # A protected page must not be served without a login.
+          $code = curl.exe -s -o NUL -w "%{http_code}" http://127.0.0.1:8080/dev/memory-walk
+          Check "protected page without login: $code" ($code -eq "401" -or $code -eq "303")
+          $code = curl.exe -s -o NUL -w "%{http_code}" --data-urlencode "username=sam" --data-urlencode "password=correct horse 42" http://127.0.0.1:8080/auth/login
+          Check "login: $code" ($code -eq "200")
+          .\pattern.cmd stop
+          Check "stop exit code $LASTEXITCODE" ($LASTEXITCODE -eq 0)
+          .\pattern.cmd status
+          Check "status after stop reports not running (exit $LASTEXITCODE)" ($LASTEXITCODE -ne 0)
+          # The runner uses the last command's exit code as the step's result,
+          # and "not running" is the outcome wanted here.
+          exit 0
+
+      - name: Show the server log
+        if: always()
+        shell: bash
+        run: cat logs/pattern.out.log || true

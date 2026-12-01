@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cluster Analysis - Dev Tools</title>
+    <link rel="stylesheet" href="/static/dev/dev-common.css">
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js" charset="utf-8"></script>
+    <style>
+        .analysis-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+            margin-top: 12px;
+        }
+        .full-width { grid-column: 1 / -1; }
+        .stat-big {
+            text-align: center;
+            padding: 10px;
+        }
+        .stat-big .number {
+            font-size: 28px;
+            font-weight: 700;
+            font-family: monospace;
+        }
+        .stat-big .label {
+            font-size: 11px;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .stat-big.good .number { color: var(--success); }
+        .stat-big.warn .number { color: var(--warning); }
+        .stat-big.neutral .number { color: var(--info); }
+        .stat-big.muted .number { color: var(--text-dim); }
+
+        .stats-row {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .stats-row .stat-big { flex: 1; min-width: 120px; }
+
+        .cluster-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+        .cluster-table th {
+            text-align: left;
+            color: var(--text-dim);
+            font-weight: 600;
+            padding: 6px 8px;
+            border-bottom: 1px solid var(--border);
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+        }
+        .cluster-table td {
+            padding: 6px 8px;
+            border-bottom: 1px solid rgba(42, 58, 94, 0.4);
+            vertical-align: top;
+        }
+        .cluster-table tr:hover { background: var(--surface-alt); }
+        .cluster-table tr.clickable { cursor: pointer; }
+
+        .central-memories {
+            font-size: 11px;
+            color: var(--text-dim);
+            line-height: 1.4;
+        }
+        .central-memories .mem-item {
+            margin-bottom: 3px;
+        }
+        .central-memories .sim {
+            color: var(--info);
+            font-family: monospace;
+            font-size: 10px;
+        }
+
+        .noise-content {
+            font-size: 11px;
+            line-height: 1.4;
+            color: var(--text);
+        }
+
+        #scatter-plot, #persistence-chart {
+            width: 100%;
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        #scatter-plot { height: 500px; }
+        #persistence-chart { height: 300px; }
+
+        .loading-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 60px 20px;
+            color: var(--text-dim);
+            gap: 12px;
+        }
+        .spinner {
+            width: 32px;
+            height: 32px;
+            border: 3px solid var(--border);
+            border-top-color: var(--purple);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .error-state {
+            text-align: center;
+            padding: 40px;
+            color: var(--error);
+        }
+        .error-state .detail {
+            color: var(--text-dim);
+            font-size: 12px;
+            margin-top: 8px;
+        }
+
+        .sil-note {
+            font-size: 10px;
+            color: var(--text-dim);
+            font-style: italic;
+            margin-top: 4px;
+        }
+
+        .refresh-btn {
+            background: var(--primary);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 4px 12px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        .refresh-btn:hover { border-color: var(--purple); }
+        .refresh-btn:disabled { opacity: 0.5; cursor: default; }
+
+        .section-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--purple);
+            margin-bottom: 8px;
+        }
+    </style>
+</head>
+<body>
+    <div class="dev-header">
+        <a href="/dev" class="back-link">&larr; Dev Tools</a>
+        <h1>Cluster Analysis</h1>
+        <span class="subtitle">UMAP + HDBSCAN embedding space analysis</span>
+        <div class="spacer"></div>
+        <button class="refresh-btn" id="refresh-btn" onclick="runAnalysis()">Run Analysis</button>
+        <div class="status-dot connected"></div>
+    </div>
+    <div class="dev-content" style="max-width: 1400px;">
+        <!-- Loading / Error / Results -->
+        <div id="loading" class="loading-state">
+            <div class="spinner"></div>
+            <div>Running cluster analysis... this may take a few seconds.</div>
+        </div>
+        <div id="error" class="error-state" style="display:none;"></div>
+        <div id="results" style="display:none;">
+
+            <!-- Stats Row -->
+            <div class="card">
+                <div class="stats-row" id="stats-row"></div>
+                <div class="sil-note" id="sil-note"></div>
+            </div>
+
+            <!-- Main Grid -->
+            <div class="analysis-grid">
+                <!-- Scatter Plot -->
+                <div class="card full-width">
+                    <div class="section-title">Embedding Space (UMAP Projection)</div>
+                    <div class="sil-note">Snapshot projection &mdash; coordinates change when memories are added. Colors = HDBSCAN clusters. Gray = noise.</div>
+                    <div id="scatter-plot"></div>
+                </div>
+
+                <!-- Cluster Table -->
+                <div class="card">
+                    <div class="section-title">Cluster Summaries</div>
+                    <div style="max-height:400px; overflow-y:auto;">
+                        <table class="cluster-table" id="cluster-table">
+                            <thead>
+                                <tr>
+                                    <th>Cluster</th>
+                                    <th>Size</th>
+                                    <th>Silhouette</th>
+                                    <th>Most Central Memories</th>
+                                </tr>
+                            </thead>
+                            <tbody id="cluster-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Noise Samples -->
+                <div class="card">
+                    <div class="section-title">Noise Samples (most isolated first)</div>
+                    <div class="sil-note" style="margin-bottom:8px;">
+                        Memories that don't belong to any cluster. Inspect for novel content worth protecting or extraction pipeline issues.
+                    </div>
+                    <div style="max-height:400px; overflow-y:auto;">
+                        <table class="cluster-table" id="noise-table">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Content</th>
+                                    <th>Nearest</th>
+                                    <th>Dist</th>
+                                </tr>
+                            </thead>
+                            <tbody id="noise-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Centroid Persistence -->
+                <div class="card full-width">
+                    <div class="section-title">Centroid Persistence Across Batches</div>
+                    <div class="sil-note">
+                        Tracks how cluster centroids move as new memory batches are integrated.
+                        Flat line near 0 = stable structural attractors. Upward trend = drifting focus.
+                    </div>
+                    <div id="persistence-chart"></div>
+                    <div id="persistence-summary" style="margin-top:8px; font-size:12px;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    // =====================================================================
+    // STATE
+    // =====================================================================
+    let analysisData = null;
+    let highlightedCluster = null;
+
+    // =====================================================================
+    // CLUSTER COLORS
+    // =====================================================================
+    const CLUSTER_PALETTE = [
+        '#e94560', '#4ade80', '#60a5fa', '#f59e0b', '#a855f7',
+        '#06b6d4', '#f472b6', '#84cc16', '#fb923c', '#818cf8',
+        '#14b8a6', '#e879f9', '#facc15', '#38bdf8', '#fb7185',
+        '#34d399', '#c084fc', '#fbbf24', '#2dd4bf', '#a78bfa',
+    ];
+    const NOISE_COLOR = '#555555';
+
+    function clusterColor(label) {
+        if (label < 0) return NOISE_COLOR;
+        return CLUSTER_PALETTE[label % CLUSTER_PALETTE.length];
+    }
+
+    // =====================================================================
+    // FETCH & RENDER (background computation with polling)
+    // =====================================================================
+    let pollTimer = null;
+
+    async function runAnalysis() {
+        const btn = document.getElementById('refresh-btn');
+        btn.disabled = true;
+        btn.textContent = 'Running...';
+        document.getElementById('loading').style.display = 'flex';
+        document.getElementById('error').style.display = 'none';
+        document.getElementById('results').style.display = 'none';
+
+        try {
+            // Kick off background computation
+            const startResp = await fetch('/api/dev/cluster-analysis', {method: 'POST'});
+            const startData = await startResp.json();
+
+            if (startData.status === 'started' || startData.status === 'running') {
+                pollForResults();
+            } else if (startData.status === 'error') {
+                showError(startData.message || 'Failed to start analysis');
+                btn.disabled = false;
+                btn.textContent = 'Run Analysis';
+            }
+        } catch (e) {
+            showError('Failed to start cluster analysis: ' + e.message);
+            btn.disabled = false;
+            btn.textContent = 'Run Analysis';
+        }
+    }
+
+    function pollForResults() {
+        if (pollTimer) clearInterval(pollTimer);
+        let elapsed = 0;
+        const loadingEl = document.getElementById('loading');
+
+        pollTimer = setInterval(async () => {
+            elapsed += 3;
+            loadingEl.querySelector('div:last-child').textContent =
+                `Running cluster analysis... ${elapsed}s elapsed`;
+
+            try {
+                const resp = await fetch('/api/dev/cluster-analysis');
+                const data = await resp.json();
+
+                if (data.status === 'running') return; // keep polling
+
+                clearInterval(pollTimer);
+                pollTimer = null;
+                const btn = document.getElementById('refresh-btn');
+                btn.disabled = false;
+                btn.textContent = 'Run Analysis';
+
+                if (data.status === 'ok') {
+                    analysisData = data;
+                    renderResults(data);
+                    loadingEl.style.display = 'none';
+                    document.getElementById('results').style.display = 'block';
+                } else if (data.status === 'insufficient_data') {
+                    showError(data.message);
+                } else if (data.status === 'error') {
+                    showError(data.message || 'Analysis failed');
+                } else if (data.status === 'idle') {
+                    showError('Analysis did not start. Try clicking Run Analysis again.');
+                } else {
+                    showError(data.message || 'Unknown status: ' + data.status);
+                }
+            } catch (e) {
+                // Network error on poll — keep trying, don't abort
+            }
+        }, 3000);
+    }
+
+    function showError(msg, detail) {
+        document.getElementById('loading').style.display = 'none';
+        document.getElementById('results').style.display = 'none';
+        const el = document.getElementById('error');
+        el.style.display = 'block';
+        el.innerHTML = `<div>${msg}</div>` + (detail ? `<div class="detail">${detail}</div>` : '');
+    }
+
+    // =====================================================================
+    // RENDER
+    // =====================================================================
+    function renderResults(data) {
+        renderStats(data);
+        renderScatterPlot(data);
+        renderClusterTable(data);
+        renderNoiseTable(data);
+        renderPersistenceChart(data);
+    }
+
+    function renderStats(data) {
+        const row = document.getElementById('stats-row');
+        const silClass = data.silhouette_score > 0.3 ? 'good' :
+                         data.silhouette_score > 0.10 ? 'neutral' : 'warn';
+        const noiseClass = data.noise_ratio < 0.2 ? 'good' :
+                           data.noise_ratio < 0.5 ? 'warn' : 'muted';
+
+        row.innerHTML = `
+            <div class="stat-big neutral">
+                <div class="number">${data.memory_count}</div>
+                <div class="label">Memories</div>
+            </div>
+            <div class="stat-big neutral">
+                <div class="number">${data.cluster_count}</div>
+                <div class="label">Clusters</div>
+            </div>
+            <div class="stat-big ${noiseClass}">
+                <div class="number">${data.noise_count} <span style="font-size:14px;">(${(data.noise_ratio * 100).toFixed(1)}%)</span></div>
+                <div class="label">Noise Points</div>
+            </div>
+            <div class="stat-big ${silClass}">
+                <div class="number">${data.silhouette_score.toFixed(4)}</div>
+                <div class="label">Silhouette Score</div>
+            </div>
+        `;
+        document.getElementById('sil-note').textContent =
+            'For 384-dim embeddings: silhouette > 0.10 = meaningful structure, > 0.30 = strong structure.';
+    }
+
+    function renderScatterPlot(data) {
+        // Group points by cluster label
+        const groups = {};
+        data.points.forEach(p => {
+            const key = p.cluster_label;
+            if (!groups[key]) groups[key] = { x: [], y: [], text: [], ids: [] };
+            groups[key].x.push(p.umap_x);
+            groups[key].y.push(p.umap_y);
+            groups[key].text.push(
+                `<b>#${p.memory_id}</b> [${p.memory_type || '?'}, ${p.decay_category}]<br>` +
+                `Importance: ${p.importance.toFixed(2)}<br>` +
+                p.content_preview.replace(/</g, '&lt;')
+            );
+            groups[key].ids.push(p.memory_id);
+        });
+
+        const traces = [];
+
+        // Noise trace first (renders behind)
+        if (groups[-1]) {
+            traces.push({
+                x: groups[-1].x,
+                y: groups[-1].y,
+                text: groups[-1].text,
+                customdata: groups[-1].ids,
+                mode: 'markers',
+                type: 'scatter',
+                name: 'Noise',
+                marker: { color: NOISE_COLOR, size: 4, opacity: 0.4 },
+                hovertemplate: '%{text}<extra>Noise</extra>',
+            });
+        }
+
+        // Cluster traces
+        const clusterLabels = Object.keys(groups)
+            .map(Number)
+            .filter(k => k >= 0)
+            .sort((a, b) => a - b);
+
+        clusterLabels.forEach(label => {
+            const g = groups[label];
+            const clusterInfo = data.clusters.find(c => c.label === label);
+            const size = clusterInfo ? clusterInfo.size : g.x.length;
+            traces.push({
+                x: g.x,
+                y: g.y,
+                text: g.text,
+                customdata: g.ids,
+                mode: 'markers',
+                type: 'scatter',
+                name: `Cluster ${label} (${size})`,
+                marker: { color: clusterColor(label), size: 6, opacity: 0.8 },
+                hovertemplate: '%{text}<extra>Cluster ' + label + '</extra>',
+            });
+        });
+
+        const layout = {
+            paper_bgcolor: '#1a1a2e',
+            plot_bgcolor: '#16213e',
+            font: { color: '#eaeaea', size: 11 },
+            margin: { l: 40, r: 20, t: 10, b: 40 },
+            xaxis: { showgrid: true, gridcolor: '#2a3a5e', zeroline: false, title: 'UMAP-1' },
+            yaxis: { showgrid: true, gridcolor: '#2a3a5e', zeroline: false, title: 'UMAP-2' },
+            legend: {
+                bgcolor: 'rgba(22, 33, 62, 0.8)',
+                bordercolor: '#2a3a5e',
+                borderwidth: 1,
+                font: { size: 10 },
+            },
+            hovermode: 'closest',
+        };
+
+        Plotly.newPlot('scatter-plot', traces, layout, {
+            responsive: true,
+            displayModeBar: true,
+            modeBarButtonsToRemove: ['sendDataToCloud', 'toImage'],
+        });
+    }
+
+    function renderClusterTable(data) {
+        const tbody = document.getElementById('cluster-tbody');
+        tbody.innerHTML = '';
+
+        if (!data.clusters.length) {
+            tbody.innerHTML = '<tr><td colspan="4" style="color:var(--text-dim); text-align:center;">No clusters found</td></tr>';
+            return;
+        }
+
+        data.clusters.forEach(c => {
+            const tr = document.createElement('tr');
+            tr.className = 'clickable';
+            tr.onclick = () => highlightCluster(c.label);
+
+            const memHtml = c.top_central_memories.map(m =>
+                `<div class="mem-item"><span class="sim">${m.similarity_to_centroid.toFixed(3)}</span> ${escHtml(m.content.substring(0, 120))}</div>`
+            ).join('');
+
+            tr.innerHTML = `
+                <td><span style="color:${clusterColor(c.label)}; font-weight:600;">${c.label}</span></td>
+                <td>${c.size}</td>
+                <td style="font-family:monospace;">${c.mean_silhouette.toFixed(4)}</td>
+                <td><div class="central-memories">${memHtml}</div></td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    function renderNoiseTable(data) {
+        const tbody = document.getElementById('noise-tbody');
+        tbody.innerHTML = '';
+
+        if (!data.noise_samples.length) {
+            tbody.innerHTML = '<tr><td colspan="4" style="color:var(--text-dim); text-align:center;">No noise points</td></tr>';
+            return;
+        }
+
+        data.noise_samples.forEach(n => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td style="font-family:monospace; white-space:nowrap;">#${n.memory_id}</td>
+                <td><div class="noise-content">${escHtml(n.content.substring(0, 200))}</div></td>
+                <td style="white-space:nowrap;">
+                    <span style="color:${clusterColor(n.nearest_cluster_label)};">${n.nearest_cluster_label}</span>
+                </td>
+                <td style="font-family:monospace;">${n.cosine_distance_to_nearest.toFixed(3)}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    function renderPersistenceChart(data) {
+        const container = document.getElementById('persistence-chart');
+        const summary = document.getElementById('persistence-summary');
+
+        if (!data.centroid_displacements.length) {
+            container.innerHTML = '<div class="empty-state">No batch progression data available (memories may lack batch_id).</div>';
+            container.style.height = 'auto';
+            summary.textContent = '';
+            return;
+        }
+
+        // Displacement line
+        const xs = data.centroid_displacements.map((d, i) => {
+            if (d.to_timestamp) {
+                return d.to_timestamp.substring(0, 10);
+            }
+            return `Step ${i + 1}`;
+        });
+        const ys = data.centroid_displacements.map(d => d.mean_displacement);
+
+        const traces = [
+            {
+                x: xs,
+                y: ys,
+                mode: 'lines+markers',
+                name: 'Mean Displacement',
+                line: { color: '#e94560', width: 2 },
+                marker: { size: 6 },
+                hovertemplate: 'Displacement: %{y:.4f}<br>%{x}<extra></extra>',
+            },
+        ];
+
+        // Cluster count on secondary axis
+        if (data.batch_steps.length > 1) {
+            // Align with displacement steps (skip first batch_step since displacement is between pairs)
+            const clusterXs = data.batch_steps.slice(1).map((b, i) => {
+                if (b.timestamp) return b.timestamp.substring(0, 10);
+                return `Step ${i + 1}`;
+            });
+            const clusterYs = data.batch_steps.slice(1).map(b => b.cluster_count);
+
+            traces.push({
+                x: clusterXs,
+                y: clusterYs,
+                mode: 'lines+markers',
+                name: 'Cluster Count',
+                yaxis: 'y2',
+                line: { color: '#60a5fa', width: 1, dash: 'dot' },
+                marker: { size: 4 },
+                hovertemplate: 'Clusters: %{y}<br>%{x}<extra></extra>',
+            });
+        }
+
+        const layout = {
+            paper_bgcolor: '#1a1a2e',
+            plot_bgcolor: '#16213e',
+            font: { color: '#eaeaea', size: 11 },
+            margin: { l: 50, r: 50, t: 10, b: 40 },
+            xaxis: { showgrid: true, gridcolor: '#2a3a5e' },
+            yaxis: {
+                title: 'Cosine Displacement',
+                showgrid: true,
+                gridcolor: '#2a3a5e',
+                zeroline: true,
+                zerolinecolor: '#2a3a5e',
+                rangemode: 'tozero',
+            },
+            yaxis2: {
+                title: 'Cluster Count',
+                overlaying: 'y',
+                side: 'right',
+                showgrid: false,
+                rangemode: 'tozero',
+            },
+            legend: {
+                bgcolor: 'rgba(22, 33, 62, 0.8)',
+                bordercolor: '#2a3a5e',
+                borderwidth: 1,
+                font: { size: 10 },
+                x: 0.01,
+                y: 0.99,
+            },
+            hovermode: 'x unified',
+        };
+
+        Plotly.newPlot('persistence-chart', traces, layout, { responsive: true });
+
+        // Summary
+        const disps = data.centroid_displacements.filter(d => d.matched_pairs.length > 0);
+        if (disps.length > 0) {
+            const avg = disps.reduce((s, d) => s + d.mean_displacement, 0) / disps.length;
+            let interp;
+            if (avg < 0.05) interp = 'Very stable structure (strong attractors)';
+            else if (avg < 0.15) interp = 'Moderate stability (gradual evolution)';
+            else interp = 'Significant drift (shifting focus)';
+
+            const totalNew = data.centroid_displacements.reduce((s, d) => s + d.new_clusters, 0);
+            const totalDissolved = data.centroid_displacements.reduce((s, d) => s + d.dissolved_clusters, 0);
+
+            summary.innerHTML =
+                `<span style="color:var(--text-dim);">Mean displacement:</span> ` +
+                `<span style="font-family:monospace; font-weight:600;">${avg.toFixed(4)}</span> ` +
+                `<span style="color:var(--text-dim);">&mdash; ${interp}.</span> ` +
+                `<span style="color:var(--text-dim);">Cluster events: +${totalNew} new, -${totalDissolved} dissolved.</span>`;
+        }
+    }
+
+    function highlightCluster(label) {
+        if (!analysisData) return;
+        // Re-render scatter with highlighted cluster
+        const plotDiv = document.getElementById('scatter-plot');
+        const update = {};
+
+        // If clicking same cluster, unhighlight
+        if (highlightedCluster === label) {
+            highlightedCluster = null;
+            renderScatterPlot(analysisData);
+            return;
+        }
+        highlightedCluster = label;
+
+        // Dim all traces, brighten the selected one
+        const traces = plotDiv.data;
+        const opacities = traces.map(t => {
+            if (t.name === `Cluster ${label} (${analysisData.clusters.find(c => c.label === label)?.size || '?'})`) {
+                return 0.9;
+            }
+            return 0.15;
+        });
+        const sizes = traces.map(t => {
+            if (t.name.includes(`Cluster ${label}`)) return 9;
+            return 3;
+        });
+
+        for (let i = 0; i < traces.length; i++) {
+            Plotly.restyle('scatter-plot', {
+                'marker.opacity': opacities[i],
+                'marker.size': sizes[i],
+            }, i);
+        }
+    }
+
+    function escHtml(str) {
+        const div = document.createElement('div');
+        div.textContent = str || '';
+        return div.innerHTML;
+    }
+
+    // =====================================================================
+    // INIT
+    // =====================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+        runAnalysis();
+    });
+    </script>
+</body>
+</html>

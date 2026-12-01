@@ -1,0 +1,6 @@
+{# One name, or two joined with "&", each with its color dot (a-ai, a-human or a-other). #}
+{% macro byline_authors(authors) -%}
+{%- for a in authors -%}
+{%- if not loop.first %} &amp; {% endif -%}<span class="who a-{{ a.key }}">{{ a.name }}</span>
+{%- endfor -%}
+{%- endmacro %}

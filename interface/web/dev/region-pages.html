@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Region Pages - Dev Tools</title>
+    <link rel="stylesheet" href="/static/dev/dev-common.css">
+    <style>
+        .full-width { grid-column: 1 / -1; }
+
+        .stat-big { text-align: center; padding: 10px; }
+        .stat-big .number { font-size: 28px; font-weight: 700; font-family: monospace; }
+        .stat-big .label {
+            font-size: 11px; color: var(--text-dim);
+            text-transform: uppercase; letter-spacing: 0.5px;
+        }
+        .stat-big.good .number { color: var(--success); }
+        .stat-big.neutral .number { color: var(--info); }
+        .stat-big.warn .number { color: var(--warning); }
+        .stat-big.dim .number { color: var(--text-dim); }
+        .stats-row { display: flex; gap: 8px; flex-wrap: wrap; }
+        .stats-row .stat-big { flex: 1; min-width: 110px; }
+
+        .section-title {
+            font-size: 13px; font-weight: 600;
+            color: var(--purple); margin-bottom: 8px;
+        }
+        .note {
+            font-size: 11px; color: var(--text-dim);
+            font-style: italic; margin-bottom: 8px; line-height: 1.45;
+        }
+        .flags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+
+        .run-btn {
+            background: var(--primary); color: var(--text);
+            border: 1px solid var(--border); border-radius: 4px;
+            padding: 6px 18px; font-size: 12px; cursor: pointer;
+        }
+        .run-btn:hover { border-color: var(--purple); }
+        .run-btn:disabled { opacity: 0.5; cursor: default; }
+        .mini-btn {
+            background: transparent; color: var(--text-dim);
+            border: 1px solid var(--border); border-radius: 4px;
+            padding: 2px 8px; font-size: 10px; cursor: pointer;
+        }
+        .mini-btn:hover { color: var(--text); border-color: var(--purple); }
+
+        textarea, input[type=text], select {
+            background: var(--surface-alt); color: var(--text);
+            border: 1px solid var(--border); border-radius: 4px;
+            padding: 6px 8px; font-size: 12px; font-family: inherit;
+            box-sizing: border-box;
+        }
+
+        .status-box {
+            margin-top: 10px; padding: 8px 10px;
+            border-radius: 4px; font-size: 12px; line-height: 1.5;
+        }
+        .status-box.ok { background: rgba(74, 222, 128, 0.08); border: 1px solid rgba(74, 222, 128, 0.25); }
+        .status-box.gated { background: rgba(250, 204, 21, 0.08); border: 1px solid rgba(250, 204, 21, 0.25); }
+        .status-box.error { background: rgba(248, 113, 113, 0.08); border: 1px solid rgba(248, 113, 113, 0.25); }
+
+        .dev-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .dev-table th {
+            text-align: left; color: var(--text-dim); font-weight: 600;
+            padding: 6px 8px; border-bottom: 1px solid var(--border);
+            font-size: 11px; text-transform: uppercase; letter-spacing: 0.3px;
+            position: sticky; top: 0; background: var(--surface);
+        }
+        .dev-table td {
+            padding: 6px 8px; vertical-align: top;
+            border-bottom: 1px solid rgba(42, 58, 94, 0.4);
+        }
+        .dev-table tr:hover { background: var(--surface-alt); }
+        .mono { font-family: 'Consolas', 'Fira Code', monospace; }
+        .region-name { color: var(--purple); font-weight: 600; }
+        .region-unnamed { color: var(--text-dim); font-style: italic; }
+
+        .page-text {
+            white-space: pre-wrap; background: var(--surface-alt);
+            border: 1px solid var(--border); border-radius: 6px;
+            padding: 10px; font-size: 12px; line-height: 1.6; margin: 6px 0 0 0;
+        }
+        .region-card {
+            border: 1px solid var(--border); border-radius: 6px;
+            padding: 10px 12px; margin-bottom: 8px;
+        }
+        .region-card.dark { opacity: 0.62; }
+        .region-card .head {
+            display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+        }
+        .region-card .desc { font-size: 12px; margin-top: 4px; }
+        .region-card .meta {
+            font-size: 11px; color: var(--text-dim);
+            font-family: monospace; margin-top: 4px;
+        }
+        .prompt-cell { max-width: 460px; }
+        .prompt-cell .short { cursor: pointer; }
+        .prompt-cell .full { display: none; white-space: pre-wrap; }
+        .prompt-cell.open .short { display: none; }
+        .prompt-cell.open .full { display: block; }
+
+        .loading-state, .error-state { padding: 40px; text-align: center; color: var(--text-dim); }
+        .error-state { color: var(--error); }
+        .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+        .toolbar .grow { flex: 1; min-width: 160px; }
+    </style>
+</head>
+<body>
+    <div class="dev-header">
+        <a href="/dev" class="back-link">&larr; Dev Tools</a>
+        <h1>Region Pages</h1>
+        <span class="subtitle">Broad-topic knowledge retrieval &mdash; the pages, and what they were handed to</span>
+        <div class="spacer"></div>
+        <div class="status-dot connected"></div>
+    </div>
+
+    <div class="dev-content" style="max-width: 1400px;">
+        <div id="loading" class="loading-state">Loading region pages&hellip;</div>
+        <div id="error" class="error-state" style="display:none;"></div>
+
+        <div id="results" style="display:none;">
+
+            <!-- Snapshot + feature state -->
+            <div class="card">
+                <div class="stats-row" id="stats-row"></div>
+                <div class="flags" id="flags" style="margin-top:10px;"></div>
+                <div class="note" id="snapshot-note"></div>
+            </div>
+
+            <!-- Nomination simulator -->
+            <div class="card">
+                <div class="section-title">Nomination Simulator</div>
+                <div class="note">
+                    Type a turn as if the AI had just been sent it. Nothing reaches an LLM and
+                    nothing is written to the log below: this runs the <b>exact production
+                    reader</b> (<code>RegionPageSource.build_for_query</code>, the call
+                    <code>get_context</code> makes) over local embeddings, so you see the
+                    <code>&lt;topic_background&gt;</code> block a real turn would inject &mdash; or the
+                    precise gate that produced silence. Works while injection is disabled.
+                    The turn is split at sentence boundaries into probes, each probe scores every
+                    region by <b>centroid</b> and by <b>description</b>, and votes merge by MAX
+                    across probes. The two sources have separate floors and compete on
+                    <b>strength</b> &mdash; similarity as a multiple of the source's own floor, so
+                    x1.00 is the bar either way.
+                </div>
+                <textarea id="sim-prompt" rows="3" class="grow" style="width:100%; resize:vertical;"
+                    placeholder="e.g. I've been thinking about how the clustering work turned out..."></textarea>
+                <div style="margin-top:8px; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+                    <button class="run-btn" id="sim-btn" onclick="runNomination()">Nominate</button>
+                    <label style="font-size:11px; color:var(--text-dim);">
+                        <input type="checkbox" id="sim-desc" checked> use description probe (uncheck for centroid-only)
+                    </label>
+                </div>
+                <div id="sim-status" style="display:none;"></div>
+
+                <div id="sim-block-wrap" style="display:none; margin-top:10px;">
+                    <div class="section-title" style="font-size:11px;">Injected block (verbatim)</div>
+                    <pre class="page-text mono" id="sim-block" style="font-size:11px;"></pre>
+                </div>
+
+                <div id="sim-trace" style="display:none; margin-top:10px;">
+                    <div class="section-title" style="font-size:11px;">Region scores (merged across probes, top 8)</div>
+                    <table class="dev-table">
+                        <thead>
+                            <tr><th>Region</th><th>Label</th><th>Won by</th><th>Similarity</th><th>Strength</th><th>Verdict</th></tr>
+                        </thead>
+                        <tbody id="sim-votes"></tbody>
+                    </table>
+                    <div id="sim-probes-wrap" style="margin-top:10px;">
+                        <div class="section-title" style="font-size:11px;">Per-probe detail</div>
+                        <div id="sim-probes"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Read-time log -->
+            <div class="card">
+                <div class="section-title">Read-Time Log &mdash; which pages were called, and by what</div>
+                <div class="note">
+                    One row per turn where the reader had something to say, newest first, written
+                    only by the <b>production</b> path. <span class="badge badge-green">injected</span>
+                    a page went into the prompt; <span class="badge badge-amber">standing</span> beside it
+                    means a quiet region's standing part went in alone.
+                    <span class="badge badge-amber">no page</span> a region
+                    cleared its floor but nothing is written for it &mdash; a dark region, not a floor
+                    problem. <span class="badge badge-blue">near miss</span> the best region came within
+                    x0.80 of its floor and was refused. Turns that came nowhere near any region are not
+                    recorded. Refusals leaving no trace is exactly how a floor set too high disguises
+                    itself as "nothing was relevant", which is what these three counted together are for.
+                </div>
+                <div class="toolbar">
+                    <select id="log-filter" onchange="loadLog()">
+                        <option value="">all outcomes</option>
+                        <option value="injected">injected only</option>
+                        <option value="no_page">no page only</option>
+                        <option value="near_miss">near misses only</option>
+                    </select>
+                    <select id="log-limit" onchange="loadLog()">
+                        <option value="50">last 50</option>
+                        <option value="100" selected>last 100</option>
+                        <option value="250">last 250</option>
+                        <option value="500">last 500</option>
+                    </select>
+                    <button class="mini-btn" onclick="loadLog()">Refresh</button>
+                    <div class="grow"></div>
+                    <span class="note" style="margin:0;" id="log-summary"></span>
+                </div>
+                <div style="max-height:420px; overflow-y:auto;">
+                    <table class="dev-table">
+                        <thead>
+                            <tr><th>When</th><th>Outcome</th><th>Region</th><th>Won by</th><th>Sim</th><th>Prompt that triggered it</th><th></th></tr>
+                        </thead>
+                        <tbody id="log-tbody"></tbody>
+                    </table>
+                </div>
+                <div id="log-empty" class="empty-state" style="display:none;"></div>
+            </div>
+
+            <!-- Region browser -->
+            <div class="card">
+                <div class="section-title">Pages in the Current Snapshot</div>
+                <div class="note">
+                    Every region in snapshot <span id="browse-snapshot" class="mono"></span>, in one of
+                    three states. <b>Full</b>: a standing part and a recent part, because it took on
+                    memories inside the writer's window. <b>Standing only</b>: it has gone quiet and
+                    keeps the part written to last, carried forward with its original date.
+                    <b>Dark</b>: nothing written yet, or it has moved too far from what its standing
+                    part described; nominating it delivers nothing. A page written without its
+                    <b>description vector</b> reads fine but gets no description vote &mdash; it can only
+                    ever be nominated by its centroid.
+                </div>
+                <div class="toolbar">
+                    <input type="text" id="browse-filter" class="grow" placeholder="filter by name, description or page text&hellip;" oninput="renderRegions()">
+                    <select id="browse-sort" onchange="renderRegions()">
+                        <option value="size">sort: memories</option>
+                        <option value="injected">sort: times injected</option>
+                        <option value="written">sort: page written</option>
+                        <option value="name">sort: name</option>
+                    </select>
+                    <label style="font-size:11px; color:var(--text-dim);">
+                        <input type="checkbox" id="browse-pages-only"onchange="renderRegions()"> pages only
+                    </label>
+                    <div class="grow"></div>
+                    <button class="mini-btn" onclick="toggleAllPages(true)">Expand all</button>
+                    <button class="mini-btn" onclick="toggleAllPages(false)">Collapse all</button>
+                </div>
+                <div id="regions"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    // No dev-common.js here, deliberately — like /dev/seams and /dev/clusters
+    // this page is pure REST over the persisted snapshot and consumes no live
+    // events, and loading the shared bundle would open a /ws/dev socket for
+    // nothing. The two helpers it would have supplied are inlined below.
+    let SNAPSHOT = null;
+    let REGIONS = [];
+
+    // ---------------------------------------------------------------- load
+
+    async function loadPages() {
+        try {
+            const resp = await fetch('/api/dev/region-pages');
+            const data = await resp.json();
+            if (data.status !== 'ok') {
+                showError(data.message || 'No cluster snapshot yet.');
+                return;
+            }
+            SNAPSHOT = data;
+            REGIONS = data.regions;
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('results').style.display = 'block';
+            renderStats();
+            renderRegions();
+            loadLog();
+        } catch (e) {
+            showError('Failed to load region pages: ' + e);
+        }
+    }
+
+    function showError(msg) {
+        document.getElementById('loading').style.display = 'none';
+        const el = document.getElementById('error');
+        el.style.display = 'block';
+        el.textContent = msg;
+    }
+
+    // --------------------------------------------------------------- stats
+
+    function renderStats() {
+        const d = SNAPSHOT;
+        const t = d.log_totals || {};
+        const dark = d.region_count - d.pages_written;
+        const stats = [
+            ['neutral', d.region_count, 'regions'],
+            ['good', d.pages_full, 'full'],
+            ['neutral', d.pages_standing_only, 'standing only'],
+            [dark ? 'dim' : 'good', dark, 'dark'],
+            ['good', t.injected || 0, 'injected'],
+            [(t.no_page || 0) ? 'warn' : 'dim', t.no_page || 0, 'no page'],
+            [(t.near_miss || 0) ? 'warn' : 'dim', t.near_miss || 0, 'near misses'],
+        ];
+        document.getElementById('stats-row').innerHTML = stats.map(
+            ([cls, n, label]) =>
+                `<div class="stat-big ${cls}"><div class="number">${n}</div><div class="label">${label}</div></div>`
+        ).join('');
+
+        const c = d.config;
+        const flag = (on, label) =>
+            `<span class="badge ${on ? 'badge-green' : 'badge-dim'}">${label} ${on ? 'on' : 'off'}</span>`;
+        document.getElementById('flags').innerHTML = [
+            flag(c.writer_enabled, 'writer'),
+            flag(c.injection_enabled, 'injection'),
+            flag(c.log_enabled, 'read-time log'),
+            `<span class="badge badge-blue">centroid floor ${c.snap_floor}</span>`,
+            `<span class="badge badge-blue">description floor ${c.desc_floor}</span>`,
+            `<span class="badge badge-dim">window ${c.window_days}d</span>`,
+            `<span class="badge badge-dim">carry floor ${c.carry_floor}</span>`,
+            `<span class="badge badge-dim">backfill ${c.standing_backfill}/pulse</span>`,
+            `<span class="badge badge-dim">log keeps ${c.log_keep}</span>`,
+        ].join('');
+
+        const notes = [
+            `Snapshot #${d.snapshot_id}, written ${fmtTime(d.created_at)}, over ${d.memory_count} memories.`,
+        ];
+        if (!c.writer_enabled) {
+            notes.push('The writer is OFF: no new pages are written at reflection. ' +
+                       'Pages below are whatever the last enabled run (or ' +
+                       'scripts/preview_region_pages.py --live --write) left behind.');
+        }
+        if (!c.injection_enabled) {
+            notes.push('Injection is OFF: nothing reaches the AI and the read-time log ' +
+                       'cannot fill, because the source is not registered. The simulator ' +
+                       'above still works — that is what it is for.');
+        }
+        if (d.pages_without_description_vector) {
+            notes.push(`${d.pages_without_description_vector} page(s) stored WITHOUT a ` +
+                       `description vector — those regions can only be nominated by their ` +
+                       `centroid until they are rewritten with the embedding model loaded.`);
+        }
+        document.getElementById('snapshot-note').textContent = notes.join(' ');
+        document.getElementById('browse-snapshot').textContent = '#' + d.snapshot_id;
+    }
+
+    // ----------------------------------------------------------- simulator
+
+    async function runNomination() {
+        const prompt = document.getElementById('sim-prompt').value.trim();
+        const btn = document.getElementById('sim-btn');
+        const status = document.getElementById('sim-status');
+        if (!prompt) return;
+
+        btn.disabled = true;
+        btn.textContent = 'Nominating...';
+        status.style.display = 'block';
+        status.className = 'status-box';
+        status.textContent = 'Embedding probes and scoring regions...';
+        try {
+            const resp = await fetch('/api/dev/region-pages/nominate', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    prompt,
+                    use_descriptions: document.getElementById('sim-desc').checked,
+                }),
+            });
+            renderNomination(await resp.json());
+        } catch (e) {
+            status.className = 'status-box error';
+            status.textContent = 'Request failed: ' + e;
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Nominate';
+        }
+    }
+
+    function renderNomination(d) {
+        const status = document.getElementById('sim-status');
+        const blockWrap = document.getElementById('sim-block-wrap');
+        const trace = document.getElementById('sim-trace');
+        status.style.display = 'block';
+
+        if (d.status !== 'ok') {
+            status.className = 'status-box error';
+            status.textContent = d.message || 'Nomination failed.';
+            blockWrap.style.display = 'none';
+            trace.style.display = 'none';
+            return;
+        }
+
+        // selected is a LIST: one entry per probe-winning region that had a
+        // page, strongest first, capped at max_per_turn. A single-topic turn
+        // collapses to one by dedup; the count is read off the turn itself.
+        const fired = d.selected || [];
+        const dark = d.dark || [];
+        if (d.block) {
+            status.className = 'status-box ok';
+            const parts = fired.map(s =>
+                `<b>${escapeHtml(s.region)}</b> (label ${s.label}, ` +
+                `${s.source} ${s.sim.toFixed(3)}, x${s.strength.toFixed(2)})`);
+            status.innerHTML =
+                `Would inject ${fired.length} page${fired.length === 1 ? '' : 's'} ` +
+                `(cap ${d.max_per_turn}): ` + parts.join(' &middot; ') + '.' +
+                (dark.length ? `<br>Dark and yielded: ` + dark.map(n =>
+                    `<b>${escapeHtml(n.region || ('label ' + n.label))}</b> ` +
+                    `(x${n.strength.toFixed(2)}, nothing written)`).join(', ') + '.' : '') +
+                (d.injection_enabled ? '' :
+                 '<br><span style="color:var(--text-dim);">Injection is disabled, so a real turn ' +
+                 'would get nothing — this is the block it would get if it were on.</span>');
+            document.getElementById('sim-block').textContent = d.block;
+            blockWrap.style.display = 'block';
+        } else {
+            status.className = 'status-box gated';
+            let msg = 'No block. ' + escapeHtml(d.reason || 'nothing nominated');
+            if (d.near_miss) {
+                msg += '<br><b>Near miss</b> — this is what a floor set too high looks like.';
+            }
+            for (const n of (dark.length ? dark : (d.nominated ? [d.nominated] : []))) {
+                msg += `<br>The region <b>${escapeHtml(n.region || ('label ' + n.label))}</b> ` +
+                       `was nominated but is dark: nothing is written for it in this snapshot.`;
+            }
+            status.innerHTML = msg;
+            blockWrap.style.display = 'none';
+        }
+
+        const firedLabels = new Set(fired.map(s => s.label));
+        const darkLabels = new Set(dark.map(n => n.label));
+        document.getElementById('sim-votes').innerHTML = (d.votes || []).map(v => {
+            const cleared = v.strength >= 1.0;
+            const verdict = firedLabels.has(v.label)
+                ? '<span class="badge badge-green">injected</span>'
+                : darkLabels.has(v.label)
+                ? '<span class="badge badge-amber">no page</span>'
+                : (cleared ? '<span class="badge badge-blue">cleared, no probe won</span>'
+                           : '<span class="badge badge-dim">under floor</span>');
+            return `<tr>
+                <td>${regionLabel(v.region, v.label)}</td>
+                <td class="mono">${v.label}</td>
+                <td class="mono">${v.source}</td>
+                <td class="mono">${v.sim.toFixed(3)}</td>
+                <td class="mono" style="color:${cleared ? 'var(--success)' : 'var(--text-dim)'}">x${v.strength.toFixed(2)}</td>
+                <td>${verdict}</td>
+            </tr>`;
+        }).join('') || '<tr><td colspan="6" class="note">No regions scored.</td></tr>';
+
+        document.getElementById('sim-probes').innerHTML = (d.probes || []).map(p => {
+            const rows = p.scores.slice(0, 5).map(s =>
+                `<tr><td>${regionLabel(s.region, s.label)}</td>` +
+                `<td class="mono">${s.source}</td>` +
+                `<td class="mono">${s.sim.toFixed(3)}</td>` +
+                `<td class="mono">x${s.strength.toFixed(2)}</td></tr>`
+            ).join('');
+            return `<div style="margin-bottom:8px;">
+                <div class="mono" style="font-size:11px; color:var(--info);">probe: ${escapeHtml(p.text)}</div>
+                <table class="dev-table"><tbody>${rows || '<tr><td class="note">no scores (embedding failed)</td></tr>'}</tbody></table>
+            </div>`;
+        }).join('');
+
+        trace.style.display = 'block';
+    }
+
+    // ----------------------------------------------------------- the log
+
+    async function loadLog() {
+        const outcome = document.getElementById('log-filter').value;
+        const limit = document.getElementById('log-limit').value;
+        const tbody = document.getElementById('log-tbody');
+        const empty = document.getElementById('log-empty');
+        try {
+            const qs = new URLSearchParams({limit});
+            if (outcome) qs.set('outcome', outcome);
+            const resp = await fetch('/api/dev/region-pages/injections?' + qs);
+            const d = await resp.json();
+            if (d.status !== 'ok') { tbody.innerHTML = ''; return; }
+
+            const t = d.totals || {};
+            document.getElementById('log-summary').textContent =
+                `${t.injected || 0} injected · ${t.no_page || 0} no page · ` +
+                `${t.near_miss || 0} near miss` +
+                (d.last_at ? ` · last ${fmtTime(d.last_at)}` : '');
+
+            if (!d.entries.length) {
+                tbody.innerHTML = '';
+                empty.style.display = 'block';
+                empty.textContent = d.injection_enabled
+                    ? 'Nothing logged yet. The reader has not had a turn come near a region.'
+                    : 'Nothing logged, and nothing can be: injection is disabled, so the reader ' +
+                      'is never registered on a turn. Use the simulator above.';
+                return;
+            }
+            empty.style.display = 'none';
+            tbody.innerHTML = d.entries.map(renderLogRow).join('');
+        } catch (e) {
+            tbody.innerHTML = `<tr><td colspan="7" class="note">Failed to load log: ${escapeHtml(String(e))}</td></tr>`;
+        }
+    }
+
+    const OUTCOME_BADGE = {
+        injected: 'badge-green',
+        no_page: 'badge-amber',
+        near_miss: 'badge-blue',
+    };
+
+    function renderLogRow(e) {
+        const short = truncate(e.prompt, 160);
+        const stale = e.snapshot_id && SNAPSHOT && e.snapshot_id !== SNAPSHOT.snapshot_id
+            ? ` <span class="badge badge-dim" title="logged against an older snapshot">#${e.snapshot_id}</span>` : '';
+        return `<tr>
+            <td class="mono" style="white-space:nowrap;">${fmtTime(e.created_at)}</td>
+            <td><span class="badge ${OUTCOME_BADGE[e.outcome] || 'badge-dim'}">${e.outcome.replace('_', ' ')}</span>${
+                e.page_kind === 'standing' ? ' <span class="badge badge-amber" title="a quiet region: its standing part alone">standing</span>' : ''}</td>
+            <td>${regionLabel(e.region, e.label)}${stale}
+                ${e.description ? `<div class="note" style="margin:2px 0 0 0;">${escapeHtml(e.description)}</div>` : ''}</td>
+            <td class="mono">${e.nominated_by || ''}</td>
+            <td class="mono">${e.similarity == null ? '' : e.similarity.toFixed(3)}${
+                e.strength == null ? '' : ` <span style="color:var(--text-dim)">x${e.strength.toFixed(2)}</span>`}</td>
+            <td class="prompt-cell" onclick="this.classList.toggle('open')">
+                <div class="short">${escapeHtml(short)}</div>
+                <div class="full">${escapeHtml(e.prompt)}</div>
+            </td>
+            <td><button class="mini-btn" onclick="replay(${e.id}, event)">Re-run</button></td>
+        </tr>`;
+    }
+
+    /** Drop a logged prompt back into the simulator and run it against today's
+     *  snapshot — the direct way to ask whether the same turn would still land
+     *  the same page. */
+    async function replay(id, ev) {
+        ev.stopPropagation();
+        const row = ev.target.closest('tr');
+        const prompt = row.querySelector('.prompt-cell .full').textContent;
+        document.getElementById('sim-prompt').value = prompt;
+        window.scrollTo({top: 0, behavior: 'smooth'});
+        await runNomination();
+    }
+
+    // ------------------------------------------------------------ browser
+
+    function renderRegions() {
+        const filter = document.getElementById('browse-filter').value.toLowerCase();
+        const sort = document.getElementById('browse-sort').value;
+        const pagesOnly = document.getElementById('browse-pages-only').checked;
+
+        let rows = REGIONS.filter(r => {
+            if (pagesOnly && !r.page && !r.standing) return false;
+            if (!filter) return true;
+            return [r.name, r.description, r.standing, r.page].some(
+                v => v && v.toLowerCase().includes(filter));
+        });
+
+        const injected = r => (r.log && r.log.injected) || 0;
+        rows.sort((a, b) => {
+            if (sort === 'injected') return injected(b) - injected(a) || b.size - a.size;
+            if (sort === 'written') return (b.written_at || b.standing_written_at || '')
+                .localeCompare(a.written_at || a.standing_written_at || '');
+            if (sort === 'name') return (a.name || '~').localeCompare(b.name || '~');
+            return b.size - a.size;
+        });
+
+        const el = document.getElementById('regions');
+        if (!rows.length) {
+            el.innerHTML = '<div class="empty-state">No regions match.</div>';
+            return;
+        }
+        el.innerHTML = rows.map(renderRegionCard).join('');
+    }
+
+    function renderRegionCard(r) {
+        const log = r.log || {};
+        const badges = [];
+        const written = r.page || r.standing;
+        if (written) {
+            badges.push(r.page
+                ? `<span class="badge badge-green">full</span>`
+                : `<span class="badge badge-amber" title="quiet: the standing part alone">standing only</span>`);
+            if (!r.has_description_vector) {
+                badges.push(`<span class="badge badge-amber" title="nominated by centroid only">no description vector</span>`);
+            }
+        } else {
+            badges.push(`<span class="badge badge-dim">dark</span>`);
+        }
+        if (log.injected) badges.push(`<span class="badge badge-green">injected ${log.injected}&times;</span>`);
+        if (log.no_page) badges.push(`<span class="badge badge-amber">no page ${log.no_page}&times;</span>`);
+        if (log.near_miss) badges.push(`<span class="badge badge-blue">near miss ${log.near_miss}&times;</span>`);
+
+        const meta = [
+            `label ${r.label}`,
+            `${r.size} memories`,
+            `silhouette ${r.mean_silhouette}`,
+            r.standing_written_at ? `standing written ${fmtTime(r.standing_written_at)}` : null,
+            r.written_at ? `recent written ${fmtTime(r.written_at)}`
+                         : (written ? 'nothing recent' : 'nothing written in this snapshot'),
+            log.last_at ? `last hit ${fmtTime(log.last_at)}` : null,
+        ].filter(Boolean).join(' &middot; ');
+
+        const words = t => t.split(/\s+/).length;
+        const part = (title, text) =>
+            `<div class="collapsible-toggle" onclick="togglePage(this)">&#9654; ${title} (${words(text)} words)</div>
+             <div class="collapsible-body"><div class="page-text">${escapeHtml(text)}</div></div>`;
+        const pageBlock = written
+            ? (r.standing ? part('standing', r.standing) : '') +
+              (r.page ? part(r.standing ? 'recent' : 'page', r.page) : '')
+            : `<div class="note" style="margin:6px 0 0 0;">Dark: nothing is written for this region yet.
+               Nominating it delivers nothing. The writer gives it a standing part at a later pulse.</div>`;
+
+        return `<div class="region-card ${written ? '' : 'dark'}">
+            <div class="head">
+                <span class="${r.name ? 'region-name' : 'region-unnamed'}">${escapeHtml(r.name || 'unnamed region')}</span>
+                ${badges.join(' ')}
+            </div>
+            ${r.description ? `<div class="desc">${escapeHtml(r.description)}</div>` : ''}
+            <div class="meta">${meta}</div>
+            ${pageBlock}
+        </div>`;
+    }
+
+    function togglePage(toggle) {
+        const body = toggle.nextElementSibling;
+        const open = body.classList.toggle('open');
+        toggle.innerHTML = (open ? '&#9660;' : '&#9654;') + toggle.innerHTML.slice(1);
+    }
+
+    function toggleAllPages(open) {
+        document.querySelectorAll('#regions .collapsible-toggle').forEach(t => {
+            const body = t.nextElementSibling;
+            if (body.classList.contains('open') !== open) togglePage(t);
+        });
+    }
+
+    // ------------------------------------------------------------- utils
+
+    function regionLabel(name, label) {
+        return name
+            ? `<span class="region-name">${escapeHtml(name)}</span>`
+            : `<span class="region-unnamed">unnamed (${label})</span>`;
+    }
+
+    function escapeHtml(s) {
+        const div = document.createElement('div');
+        div.textContent = s == null ? '' : String(s);
+        return div.innerHTML;
+    }
+
+    function truncate(s, maxLen) {
+        const v = String(s == null ? '' : s);
+        return v.length > maxLen ? v.slice(0, maxLen) + '…' : v;
+    }
+
+    /** ISO timestamps in, something a person reads out. */
+    function fmtTime(ts) {
+        if (!ts) return '';
+        const d = new Date(ts);
+        if (isNaN(d)) return ts;
+        const now = new Date();
+        const sameDay = d.toDateString() === now.toDateString();
+        return sameDay
+            ? d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})
+            : d.toLocaleString([], {month: 'short', day: 'numeric',
+                                    hour: '2-digit', minute: '2-digit'});
+    }
+
+    document.getElementById('sim-prompt').addEventListener('keydown', e => {
+        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') runNomination();
+    });
+
+    loadPages();
+    </script>
+</body>
+</html>

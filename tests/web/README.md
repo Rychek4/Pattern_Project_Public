@@ -1,0 +1,37 @@
+# Web UI end-to-end suites
+
+Headless-Chromium tests for the web client (chat, tool cards, canvas, Desk,
+Shelf, process panel). They serve `interface/web/`
+from a throwaway static server, stub `window.WebSocket` (plus the bundled
+`marked`/`highlight.js` globals), and drive the **real**
+`Connection → Cards/Canvas/Chat` pipeline by feeding actual server message
+JSON through the fake socket — no backend required.
+
+| Suite | Covers |
+| --- | --- |
+| `layout_check.js` | Chat-column geometry (composer centered in the column, panels full height, no overflow) and turn-anchor lookup |
+| `cards_check.js` | The configured AI name (`ai_name` from the `state` message) on a streamed reply, the thinking status and the whisper badge; card rendering + anchoring in both orderings, a pulse's empty stream bubble dropped with the card on the reply, unknown-view/version silent drops, no-`innerHTML` discipline (markup in tool data renders inert) |
+| `canvas_check.js` | Canvas open/replace/back/close, presence auto-collapse with user-choice precedence, pulse-turn card anchoring, mobile tap-to-open. Plus the document substrate: shadow-root rendering with the stylesheet adopted and no leak into the app, theme tokens crossing the boundary, lead-in label tagging in both markdown spellings and across `<br>`, and the wide toggle. Plus the sanitizer (script never runs, handlers/frames/forms gone, `javascript:` href stripped while a real one survives, `@import` removed but `<style>` kept, prose intact), per-mode component rendering with book-mode demotion losing arrangement but no text, and v1-payload compatibility. Plus the download button: the rendered document serialized to one self-contained HTML file (theme tokens snapshotted, `:host` rewritten, font embedded as a data URI, no script) |
+| `persist_check.js` | History replay reattaches cards, canvas restore (desktop opens, mobile stays quiet), reconnect no-duplication, closed-stays-closed, mobile live-doc badge |
+| `images_check.js` | Images shared into chat: a pasted image renders inside the sender's own turn rather than as a card, thumbnail vs full-size URLs, history replay restores it, a swept image degrades to an "expired" note keeping its text, payloads pointing off-route are refused, no horizontal overflow |
+| `attach_check.js` | The composer's **+** button: picker → image slot or drawer upload → the outgoing `image`/`file_ref` payload, an unsupported pick answered rather than swallowed, re-picking the same file, drag-drop and paste still routed through the shared `attachFile()`, and the button reachable inside the row on a phone viewport |
+| `shelf_check.js` | The Shelf (the canvas pane's second tab, `shelf_state` from the server): the shelf alone waits behind the header button unbadged, tab strip and count, cards grouped by kind (projects, reading, reminders, growth threads, blog drafts, watches, documents) with stale styling and inert markup, document cards as the only controls (click fetches `/api/canvas/documents/{id}` and opens it; a refused one says so on the card and leaves the canvas alone), a live document takes the Document tab and the tabs switch freely after, a later snapshot re-renders, an empty shelf with no document hides the button, mobile full-screen overlay opens from the header button and closes cleanly |
+| `desk_check.js` | The Desk (the canvas pane's third tab, `desk_state` from the server): a desk alone waits behind the header button unbadged and opens on the Desk tab ahead of the Shelf; the tray paste posts a scrap, clears, and the textarea is never re-rendered; cards with kind, name, Now/Next lines, author marks (the AI's key `ai` shown as the configured name, in its color), typed link chips (http(s) only, new tab), a collapsed scrap pile; inline edit (click, Enter → PUT, Escape reverts); a snapshot arriving mid-edit holds the edited card in place and refreshes the rest; pasted markup stays text; a refused write shows its message; new thread and file-under-thread flows; a thread's newest report renders as a status strip (source, branch, age, title linked to the session, markup inert); pull request chips show their live state and checks dot, an unavailable one says so, a session chip says when it last reported; a quiet thread's Now line moves above the name as the recap; up/down buttons PUT the new order with the ends inert; put-away threads sit behind a toggle with a Restore button; the tray shows the clerk's last rounds and a hint, both naming the AI from `state`; a file dropped on the tray or a card (or chosen with "+ file") goes up as multipart and renders as a file row and a File chip linked to the desk's file route; a scrap's × is two-step (asks, resets on an outside click or Escape, deletes on the second click); the presentation pass: a card's pile leaves out file scraps and the strip's report, the File chip carries the facts in its tooltip and a ▾ sheet with Move and Delete, scrap controls hide at rest and show on a tap, bold/italic/code render as elements with pasted markup still inert, the strip is the report's header with "View full report" and "Open session", Now is badged and ↑ promotes Next into Now with one PUT, the tray is one row at rest and three on focus with a Ctrl ⏎ hint and a rounds dot, quick links sit in the tray's header; there is no Cards | Flow switch; finished links (merged PRs, quiet sessions) fold under a card's "N done · M put away" disclosure with put-away items and a Restore (POST), the fold staying open across a snapshot, and the tray's done quick links sit behind "N done ▸"; on a phone every small control is a 32px target; a document still takes the Document tab, tabs switch freely, a later `shelf_state` never yanks the user off the Desk; a viewer never sent a `desk_state` has no Desk tab; mobile opens the overlay with the tray first |
+| `process_check.js` | The process panel (`docs/reference/PROCESS_PANEL.md`): the panel header and the AI's turn groups take the configured name from `state` ("AI" before it arrives, kept across a partial `state`); one group per `turn_id` with a voice turn landing beside a typed turn, the speaker's name on a typed turn, pulse and telegram groups opened by `processing_started` and filled by their own event, `tool_error` as a marked step that does not end the turn, the delegation detail parse, unanchored events joining the latest turn, a mid-turn join opening a group, inert markup in tool detail, the bounded window of 60 turns, and the collapse toggle |
+| `replay_check.js` | Per-reply audio button: availability gating (retroactive both ways), assistant-only buttons across all reply origins (history, streamed, pulse, voice), click → fetch → play → stop lifecycle, one-at-a-time, quiet 204 |
+
+## Running
+
+```
+npm install playwright-core        # anywhere on NODE_PATH, or a local node_modules
+npx playwright-core install chromium   # once, unless CHROMIUM_PATH points at a build
+node tests/web/layout_check.js     # each suite is standalone; exit 0 = pass
+```
+
+A Chromium binary is found via Playwright's default resolution; set
+`CHROMIUM_PATH=/path/to/chromium` to point at a specific build. Each suite
+prints a JSON assertion report and ends with `*_OK` / `*_FAIL`.
+
+These are deliberately plain Node scripts (no test framework): the frontend
+has no build step or npm project, and these suites follow that — zero
+config, one file per area, runnable in isolation.

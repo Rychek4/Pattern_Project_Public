@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Memory Recall - Dev Tools</title>
+    <link rel="stylesheet" href="/static/dev/dev-common.css">
+    <style>
+        .score-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            margin-top: 8px;
+            font-size: 11px;
+        }
+        .score-cell {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .score-cell .score-label {
+            color: var(--text-dim);
+            font-size: 10px;
+        }
+        .memory-content {
+            color: var(--text);
+            font-size: 12px;
+            line-height: 1.4;
+            margin: 6px 0;
+        }
+        .scenes-section {
+            margin-bottom: 16px;
+        }
+        .scenes-header {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+            padding-left: 2px;
+        }
+        .scene-card {
+            border-left: 3px solid var(--purple);
+            margin-bottom: 8px;
+        }
+        .scene-narrative {
+            color: var(--text);
+            font-size: 13px;
+            font-style: italic;
+            line-height: 1.4;
+            margin: 6px 0;
+        }
+        .scene-meta {
+            display: flex;
+            gap: 12px;
+            font-size: 11px;
+            color: var(--text-dim);
+            margin-top: 4px;
+        }
+        .scene-members {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px dashed var(--border);
+        }
+        .scene-member-line {
+            font-size: 11px;
+            color: var(--text-dim);
+            padding: 2px 0;
+            display: flex;
+            gap: 8px;
+        }
+        .scene-member-line .rank {
+            color: var(--purple);
+            font-weight: 600;
+            flex-shrink: 0;
+        }
+        .scene-member-line .content {
+            color: var(--text);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .card.scene-member { border-left: 3px solid var(--purple); }
+    </style>
+</head>
+<body>
+    <div class="dev-header">
+        <a href="/dev" class="back-link">&larr; Dev Tools</a>
+        <h1>Memory Recall</h1>
+        <span class="subtitle">Semantic memory search results</span>
+        <div class="spacer"></div>
+        <span class="timestamp" id="last-update"></span>
+        <div class="status-dot"></div>
+    </div>
+    <div class="dev-content">
+        <div class="stats-bar" id="stats">
+            <div class="stat-item">
+                <span class="stat-label">Query:</span>
+                <span class="stat-value" id="query-text" style="max-width:400px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">-</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">Results:</span>
+                <span class="stat-value" id="result-count">0</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">Scenes:</span>
+                <span class="stat-value" id="scene-count">0</span>
+            </div>
+        </div>
+        <div id="results" class="scroll-container">
+            <div class="empty-state">Waiting for memory recall...</div>
+        </div>
+    </div>
+
+    <script src="/static/dev/dev-common.js"></script>
+    <script>
+    function scoreColor(score) {
+        if (score >= 0.7) return 'var(--success)';
+        if (score >= 0.4) return 'var(--warning)';
+        return 'var(--text-dim)';
+    }
+
+    function renderScoreBar(value, max = 1.0) {
+        const pct = Math.min(100, Math.max(0, (value / max) * 100));
+        return `<div class="score-bar"><div class="score-bar-fill" style="width:${pct}%;background:${scoreColor(value)}"></div></div>`;
+    }
+
+    DevConnection.on('dev_memory_recall', (msg) => {
+        const results = msg.results || [];
+        const scenes = msg.scenes || [];
+        const query = msg.query || '';
+        const timestamp = msg.timestamp || '';
+
+        document.getElementById('query-text').textContent = query;
+        document.getElementById('query-text').title = query;
+        document.getElementById('result-count').textContent = results.length;
+        document.getElementById('scene-count').textContent = scenes.length;
+        document.getElementById('last-update').textContent = DevUtils.formatTime(timestamp);
+
+        const container = document.getElementById('results');
+        container.innerHTML = '';
+
+        if (results.length === 0) {
+            container.innerHTML = '<div class="empty-state">No results found</div>';
+            return;
+        }
+
+        // Build lookup: memory id → result rank (1-based)
+        const rankById = {};
+        const contentById = {};
+        results.forEach((r, i) => {
+            if (r.id !== undefined && r.id !== null) {
+                rankById[r.id] = i + 1;
+                contentById[r.id] = r.content || '';
+            }
+        });
+
+        // Scene-member membership: set of memory ids that belong to any scene
+        const sceneMemberIds = new Set();
+        scenes.forEach(s => (s.member_ids || []).forEach(id => sceneMemberIds.add(id)));
+
+        // Scenes section
+        if (scenes.length > 0) {
+            const section = document.createElement('div');
+            section.className = 'scenes-section';
+            const header = document.createElement('div');
+            header.className = 'scenes-header';
+            header.textContent = `Scenes (${scenes.length})`;
+            section.appendChild(header);
+
+            scenes.forEach((scene, si) => {
+                const card = document.createElement('div');
+                card.className = 'card scene-card';
+
+                const head = document.createElement('div');
+                head.className = 'card-header';
+                head.appendChild(DevUtils.badge(`Scene #${si + 1}`, 'badge-purple'));
+                const peak = typeof scene.peak_score === 'number' ? scene.peak_score : 0;
+                const peakEl = document.createElement('span');
+                peakEl.className = 'stat-value';
+                peakEl.style.color = scoreColor(peak);
+                peakEl.textContent = peak.toFixed(3);
+                peakEl.title = 'Peak combined score (scene position)';
+                head.appendChild(peakEl);
+                head.appendChild(DevUtils.badge(`${scene.member_count || 0} members`, 'badge-dim'));
+                card.appendChild(head);
+
+                const narr = document.createElement('div');
+                narr.className = 'scene-narrative';
+                narr.textContent = scene.narrative || '(no narrative)';
+                card.appendChild(narr);
+
+                const meta = document.createElement('div');
+                meta.className = 'scene-meta';
+                const batchSpan = document.createElement('span');
+                batchSpan.textContent = `batch: ${(scene.batch_id || '').substring(0, 8)}`;
+                batchSpan.title = scene.batch_id || '';
+                meta.appendChild(batchSpan);
+                card.appendChild(meta);
+
+                // Members
+                const members = document.createElement('div');
+                members.className = 'scene-members';
+                (scene.member_ids || []).forEach(mid => {
+                    const line = document.createElement('div');
+                    line.className = 'scene-member-line';
+                    const rank = document.createElement('span');
+                    rank.className = 'rank';
+                    rank.textContent = rankById[mid] !== undefined ? `#${rankById[mid]}` : '#?';
+                    line.appendChild(rank);
+                    const content = document.createElement('span');
+                    content.className = 'content';
+                    const text = contentById[mid] || '(not in results)';
+                    content.textContent = DevUtils.truncate(text, 120);
+                    content.title = text;
+                    line.appendChild(content);
+                    members.appendChild(line);
+                });
+                card.appendChild(members);
+
+                section.appendChild(card);
+            });
+
+            container.appendChild(section);
+        }
+
+        results.forEach((r, i) => {
+            const card = document.createElement('div');
+            card.className = 'card';
+            if (r.id !== undefined && sceneMemberIds.has(r.id)) {
+                card.classList.add('scene-member');
+            }
+
+            // Header
+            const header = document.createElement('div');
+            header.className = 'card-header';
+
+            header.appendChild(DevUtils.badge(`#${i + 1}`, 'badge-purple'));
+
+            const adjusted = r.adjusted_score ?? r.combined_score ?? r.semantic_score ?? 0;
+            const scoreEl = document.createElement('span');
+            scoreEl.className = 'stat-value';
+            scoreEl.style.color = scoreColor(adjusted);
+            scoreEl.textContent = adjusted.toFixed(3);
+            header.appendChild(scoreEl);
+
+            if (r.memory_type) {
+                header.appendChild(DevUtils.badge(r.memory_type, 'badge-blue'));
+            }
+            if (r.id !== undefined && sceneMemberIds.has(r.id)) {
+                header.appendChild(DevUtils.badge('scene', 'badge-purple'));
+            }
+
+            card.appendChild(header);
+
+            // Content
+            const content = document.createElement('div');
+            content.className = 'memory-content';
+            content.textContent = DevUtils.truncate(r.content || r.text || '', 300);
+            card.appendChild(content);
+
+            // Scores grid
+            const grid = document.createElement('div');
+            grid.className = 'score-grid';
+
+            const scores = [
+                ['Semantic', r.semantic_score],
+                ['Importance', r.importance_score ?? r.importance],
+                ['Freshness', r.freshness_score],
+                ['Combined', r.combined_score],
+                ['Retrieval Warmth', r.retrieval_warmth],
+                ['Topic Warmth', r.topic_warmth],
+                ['Warmth Boost', r.warmth_boost],
+                ['Adjusted', r.adjusted_score],
+            ];
+
+            scores.forEach(([label, val]) => {
+                if (val === undefined || val === null) return;
+                const cell = document.createElement('div');
+                cell.className = 'score-cell';
+                cell.innerHTML = `
+                    <span class="score-label">${label}: ${Number(val).toFixed(3)}</span>
+                    ${renderScoreBar(Number(val))}
+                `;
+                grid.appendChild(cell);
+            });
+
+            card.appendChild(grid);
+
+            // Full data collapsible
+            card.appendChild(DevUtils.collapsible('Show raw data', DevUtils.stringify(r)));
+
+            container.appendChild(card);
+        });
+    });
+    </script>
+</body>
+</html>

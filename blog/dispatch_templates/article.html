@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% from "macros.html" import byline_authors %}
+
+{% block title %}{% if is_home %}{{ site.title }} — {{ site.names }}{% else %}{{ post.title }} — {{ site.title }}{% endif %}{% endblock %}
+
+{% block head %}
+    <link rel="canonical" href="{{ canonical }}">
+    <meta property="og:site_name" content="{{ site.title }}">
+    <meta property="og:title" content="{{ post.title }}">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="{{ canonical }}">
+    {% if post.summary %}<meta property="og:description" content="{{ post.summary }}">
+    <meta name="description" content="{{ post.summary }}">{% endif %}
+    <meta property="article:published_time" content="{{ post.date.strftime('%Y-%m-%d') }}">
+{% endblock %}
+
+{% block content %}
+<div class="panes">
+    <aside class="wire" aria-label="Recent articles">
+        <div class="wire-head mono-caps"><span>The Wire &middot; Recent</span><span>{{ posts | length }} station{{ '' if posts | length == 1 else 's' }}</span></div>
+        <ol class="wire-list">
+        {% for row in wire %}
+            {% if row.gap %}
+            <li class="wire-gap" aria-hidden="true"><span>&middot;&middot;&middot;</span></li>
+            {% else %}
+            {% set p = row.post %}
+            <li class="station line-{{ p.line.id }}{% if row.here %} here{% endif %}{% if row.extra %} extra{% endif %}">
+                <a class="st" href="{{ p.url }}"{% if row.here %} aria-current="page"{% endif %}>
+                    <span class="st-top mono-caps"><span class="st-kicker">{{ p.line.name }}</span><span class="st-date">{{ p.date_short }}</span></span>
+                    <span class="st-title">{{ p.title }}</span>
+                    <span class="st-foot"><span class="authors">{% for a in p.authors %}<span class="who a-{{ a.key }}">{{ a.name }}</span>{% endfor %}</span><span>&middot; {{ p.minutes }} min read</span>{% if row.here %}<span class="reading">Reading &rarr;</span>{% endif %}</span>
+                </a>
+            </li>
+            {% endif %}
+        {% endfor %}
+        </ol>
+        <a class="wire-more" href="{{ site.url }}/archive.html">Full archive &rarr;</a>
+    </aside>
+
+    <div class="reader line-{{ post.line.id }}">
+        {# The reading line: filled by dispatch.js from the article's ## headings. Hidden without JS. #}
+        <div class="route js-only" id="route" data-minutes="{{ post.minutes }}" data-line="{{ post.line.name }}">
+            <span class="bullet" aria-hidden="true">{{ post.line.letter }}</span>
+            <span class="route-text" id="route-text"><span>{{ post.line.name }} line</span></span>
+            <span class="route-left" id="route-left">{{ post.minutes }} min left</span>
+            <div class="route-rail" id="route-rail"><span class="track"></span><span class="fill" id="route-fill"></span><span class="end" id="route-end"></span><span class="train" id="route-train"></span></div>
+        </div>
+
+        <article class="art">
+            <div class="art-meta">
+                <span class="left mono-caps"><span class="line-name"><span class="bullet" aria-hidden="true">{{ post.line.letter }}</span>{{ post.line.name }} line</span><span>&middot;</span><time datetime="{{ post.date.strftime('%Y-%m-%d') }}">{{ post.date_long }}</time><span>&middot;</span><span>{{ post.minutes }} min read</span></span>
+                <a class="permalink" href="{{ post.url }}">Permalink &#8599;</a>
+            </div>
+            <h1>{{ post.title }}</h1>
+            {% if post.summary %}<p class="dek">{{ post.summary }}</p>{% endif %}
+            <div class="byline">
+                <span class="by">By {{ byline_authors(post.authors) }}</span>
+                <span>{{ "{:,}".format(post.words) }} words</span>
+                {% if post.written %}<span>Written {{ post.written_long }}</span>{% endif %}
+            </div>
+            {% if post.in_response_to %}
+            <p class="response-to mono-caps">In response to <a href="{{ post.in_response_to.url }}">{{ post.in_response_to.title }}</a></p>
+            {% endif %}
+
+            <div class="art-body" id="art-body">
+                {{ post.html }}
+            </div>
+            <div class="terminus mono-caps">End of the line for this article</div>
+        </article>
+
+        <div class="art-end art">
+            {% if post.read_with %}
+            <section class="companions" aria-label="Read with">
+                <p class="label mono-caps">Read with</p>
+                {% for c in post.read_with %}
+                <a class="companion line-{{ c.line.id }}" href="{{ c.url }}">
+                    <span class="bullet" aria-hidden="true">{{ c.line.letter }}</span>
+                    <span class="mono-caps c-meta">{{ c.line.name }} line &middot; {{ c.date_long }} &middot; {{ c.minutes }} min</span>
+                    <span class="c-title">{{ c.title }}</span>
+                </a>
+                {% endfor %}
+            </section>
+            {% endif %}
+
+            {% if post.responses %}
+            <section class="companions" aria-label="Replies">
+                <p class="label mono-caps">Replies to this article</p>
+                {% for c in post.responses %}
+                <a class="companion line-{{ c.line.id }}" href="{{ c.url }}">
+                    <span class="bullet" aria-hidden="true">{{ c.line.letter }}</span>
+                    <span class="mono-caps c-meta">{{ c.author_display }} &middot; {{ c.date_long }}</span>
+                    <span class="c-title">{{ c.title }}</span>
+                </a>
+                {% endfor %}
+            </section>
+            {% endif %}
+
+            <section aria-label="Stations on the {{ post.line.name }} line">
+                <p class="label mono-caps">Stations on the {{ post.line.name }} line</p>
+                <div class="mini">
+                    <ol>
+                    {% for s in post.stations %}
+                        <li{% if s is sameas post %} class="here"{% endif %}>
+                            {% if s is sameas post %}<span class="here-tag">You are here</span>{% endif %}
+                            <a href="{{ s.url }}">{{ s.title }}</a>
+                            <span class="meta">{{ s.date_short }} &middot; {{ s.author_display }}</span>
+                        </li>
+                    {% endfor %}
+                        <li class="next-stub"><span class="meta">Next station: not written yet</span></li>
+                    </ol>
+                </div>
+            </section>
+
+            <nav class="pn" aria-label="Older and newer">
+                {% if post.older %}<a href="{{ post.older.url }}"><span class="mono-caps label">&larr; Older</span><span class="t">{{ post.older.title }}</span></a>{% else %}<span></span>{% endif %}
+                {% if post.newer %}<a class="newer" href="{{ post.newer.url }}"><span class="mono-caps label">Newer &rarr;</span><span class="t">{{ post.newer.title }}</span></a>{% else %}<span></span>{% endif %}
+            </nav>
+        </div>
+    </div>
+</div>
+{% endblock %}

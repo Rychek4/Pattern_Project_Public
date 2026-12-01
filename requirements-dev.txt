@@ -1,0 +1,10 @@
+# Pattern Project - developer dependencies (tests and analysis scripts)
+#
+#   pip install -r requirements-dev.txt
+#   python -m pytest
+-r requirements.txt
+
+pytest==9.2.0
+pytest-asyncio==1.4.1.post1
+# scripts/chart_memories.py
+matplotlib==3.11.2

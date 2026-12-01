@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Dev Tools - Pattern Project</title>
+    <link rel="stylesheet" href="/static/dev/dev-common.css">
+</head>
+<body>
+    <div class="dev-header">
+        <h1>Dev Tools</h1>
+        <span class="subtitle">Internal debugging panels</span>
+        <div class="spacer"></div>
+        <div class="status-dot"></div>
+    </div>
+    <div class="dev-content">
+        <div class="dev-grid">
+            <a class="card" href="/dev/prompt" target="_blank">
+                <h3>Prompt Assembly</h3>
+                <p>Context blocks assembled for each prompt, with source names, priorities, and token estimates.</p>
+            </a>
+            <a class="card" href="/dev/tools" target="_blank">
+                <h3>Tool Execution</h3>
+                <p>Tool/command invocations with input queries, results, errors, and continuation flags.</p>
+            </a>
+            <a class="card" href="/dev/pipeline" target="_blank">
+                <h3>Response Pipeline</h3>
+                <p>Multi-pass response processing with token counts, durations, web searches, and citations.</p>
+            </a>
+            <a class="card" href="/dev/memory" target="_blank">
+                <h3>Memory Recall</h3>
+                <p>Semantic memory search results with scores, warmth boosts, and relevance breakdowns.</p>
+            </a>
+            <a class="card" href="/dev/memory-eval" target="_blank">
+                <h3>Memory Eval</h3>
+                <p>Test retrieval pipeline with custom queries. Compare config changes side-by-side. Read-only, no side effects.</p>
+            </a>
+            <a class="card" href="/dev/narrative" target="_blank">
+                <h3>Narrative Buffer</h3>
+                <p>Rolling window of recent conversation arcs. Six sentences of ambient context.</p>
+            </a>
+            <a class="card" href="/dev/thoughts" target="_blank">
+                <h3>Active Thoughts</h3>
+                <p>Current ranked active thoughts with slugs, topics, and elaboration text.</p>
+            </a>
+            <a class="card" href="/dev/curiosity" target="_blank">
+                <h3>Curiosity Engine</h3>
+                <p>Current goal, goal history, cooldowns, and curiosity event tracking.</p>
+            </a>
+            <a class="card" href="/dev/intentions" target="_blank">
+                <h3>Intentions</h3>
+                <p>Active reminders and goals with trigger info, status, priority, and timestamps.</p>
+            </a>
+            <a class="card" href="/dev/clusters" target="_blank">
+                <h3>Cluster Analysis</h3>
+                <p>UMAP + HDBSCAN embedding space visualization. Cluster structure, noise diagnostics, and centroid persistence across batches.</p>
+            </a>
+            <a class="card" href="/dev/seams" target="_blank">
+                <h3>Seam Retrieval</h3>
+                <p>Named regions, inter-centroid heatmap, and a live dual-anchor seam runner with balance distributions for tuning the floor.</p>
+            </a>
+            <a class="card" href="/dev/region-pages" target="_blank">
+                <h3>Region Pages</h3>
+                <p>Broad-topic knowledge retrieval: every region's written page, a nomination simulator, and the read-time log of which pages were injected and what prompt triggered them.</p>
+            </a>
+            <a class="card" href="/dev/memory-walk" target="_blank">
+                <h3>Memory Walk</h3>
+                <p>PPR over the induced memory graph: the three layers as built, a walk simulator with per-layer attribution, a node inspector, and the read-time log with the mass distributions the injection floor is read from.</p>
+            </a>
+        </div>
+    </div>
+    <script src="/static/dev/dev-common.js"></script>
+</body>
+</html>

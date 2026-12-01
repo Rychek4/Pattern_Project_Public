@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Memory Eval - Dev Tools</title>
+    <link rel="stylesheet" href="/static/dev/dev-common.css">
+    <style>
+        /* Query input area */
+        .query-bar {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .query-bar input {
+            flex: 1;
+            padding: 10px 14px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            color: var(--text);
+            font-size: 14px;
+            font-family: inherit;
+            outline: none;
+        }
+        .query-bar input:focus {
+            border-color: var(--purple);
+        }
+        .query-bar input::placeholder {
+            color: var(--text-dim);
+        }
+        .query-bar button {
+            padding: 10px 20px;
+            background: var(--purple);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .query-bar button:hover { opacity: 0.9; }
+        .query-bar button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        /* Config panel */
+        .config-panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            margin-bottom: 12px;
+        }
+        .config-toggle {
+            padding: 10px 14px;
+            cursor: pointer;
+            user-select: none;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            color: var(--text-dim);
+        }
+        .config-toggle:hover { color: var(--text); }
+        .config-body {
+            display: none;
+            padding: 0 14px 14px;
+        }
+        .config-body.open { display: block; }
+        .config-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            gap: 10px;
+        }
+        .config-field {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .config-field label {
+            font-size: 11px;
+            color: var(--text-dim);
+            display: flex;
+            justify-content: space-between;
+        }
+        .config-field label .val {
+            color: var(--text);
+            font-family: monospace;
+            font-weight: 600;
+        }
+        .config-field input[type="range"] {
+            width: 100%;
+            accent-color: var(--purple);
+        }
+        .config-field input[type="number"] {
+            width: 100%;
+            padding: 4px 8px;
+            background: var(--surface-alt);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            color: var(--text);
+            font-family: monospace;
+            font-size: 12px;
+        }
+        .compare-toggle {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 10px;
+            font-size: 12px;
+            color: var(--text-dim);
+        }
+        .compare-toggle input[type="checkbox"] {
+            accent-color: var(--purple);
+        }
+        .config-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 10px;
+        }
+        .config-actions button {
+            padding: 6px 14px;
+            background: var(--surface-alt);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            color: var(--text-dim);
+            cursor: pointer;
+            font-size: 11px;
+        }
+        .config-actions button:hover { color: var(--text); border-color: var(--text-dim); }
+
+        /* Results layout */
+        .results-container {
+            display: flex;
+            gap: 12px;
+        }
+        .results-column {
+            flex: 1;
+            min-width: 0;
+        }
+        .results-column.single { max-width: 100%; }
+        .column-header {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--purple);
+            padding: 6px 0;
+            margin-bottom: 8px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .column-header .count {
+            color: var(--text-dim);
+            font-weight: 400;
+        }
+
+        /* Memory card (reused from memory.html) */
+        .score-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            margin-top: 8px;
+            font-size: 11px;
+        }
+        .score-cell {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .score-cell .score-label {
+            color: var(--text-dim);
+            font-size: 10px;
+        }
+        .memory-content {
+            color: var(--text);
+            font-size: 12px;
+            line-height: 1.4;
+            margin: 6px 0;
+        }
+
+        /* Comparison highlights */
+        .card.only-baseline { border-left: 3px solid var(--info); }
+        .card.only-override { border-left: 3px solid var(--warning); }
+        .card.in-both { border-left: 3px solid var(--success); }
+
+        /* Overlap stats */
+        .overlap-stats {
+            display: flex;
+            gap: 16px;
+            padding: 8px 14px;
+            background: var(--surface-alt);
+            border-radius: 6px;
+            margin-bottom: 12px;
+            font-size: 12px;
+            flex-wrap: wrap;
+        }
+
+        /* Chunk display */
+        .chunk-info {
+            margin-bottom: 12px;
+        }
+        .chunk-tag {
+            display: inline-block;
+            background: rgba(168, 85, 247, 0.15);
+            color: var(--purple);
+            font-size: 10px;
+            padding: 2px 8px;
+            border-radius: 10px;
+            margin: 2px 4px 2px 0;
+        }
+
+        /* Category section */
+        .category-section {
+            margin-bottom: 16px;
+        }
+        .category-label {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 6px;
+            padding-left: 2px;
+        }
+
+        /* Loading spinner */
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: var(--text-dim);
+        }
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid var(--border);
+            border-top-color: var(--purple);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Rank movement indicator */
+        .rank-change {
+            font-size: 10px;
+            font-weight: 600;
+            margin-left: 4px;
+        }
+        .rank-up { color: var(--success); }
+        .rank-down { color: var(--error); }
+        .rank-same { color: var(--text-dim); }
+        .rank-new { color: var(--warning); }
+
+        /* Scenes section */
+        .scenes-section {
+            margin-bottom: 16px;
+        }
+        .scene-card {
+            border-left: 3px solid var(--purple);
+            margin-bottom: 8px;
+        }
+        .scene-narrative {
+            color: var(--text);
+            font-size: 13px;
+            font-style: italic;
+            line-height: 1.4;
+            margin: 6px 0;
+        }
+        .scene-meta {
+            display: flex;
+            gap: 12px;
+            font-size: 11px;
+            color: var(--text-dim);
+            margin-top: 4px;
+        }
+        .scene-members {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px dashed var(--border);
+        }
+        .scene-member-line {
+            font-size: 11px;
+            color: var(--text-dim);
+            padding: 2px 0;
+            display: flex;
+            gap: 8px;
+        }
+        .scene-member-line .rank {
+            color: var(--purple);
+            font-weight: 600;
+            flex-shrink: 0;
+        }
+        .scene-member-line .content {
+            color: var(--text);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .card.scene-member { border-left: 3px solid var(--purple); }
+    </style>
+</head>
+<body>
+    <div class="dev-header">
+        <a href="/dev" class="back-link">&larr; Dev Tools</a>
+        <h1>Memory Eval</h1>
+        <span class="subtitle">Test retrieval pipeline (read-only, no side effects)</span>
+        <div class="spacer"></div>
+    </div>
+    <div class="dev-content">
+        <!-- Query input -->
+        <div class="query-bar">
+            <input type="text" id="query-input" placeholder="Type a query to test memory retrieval..." autofocus>
+            <button id="run-btn" onclick="runEval()">Run</button>
+        </div>
+
+        <!-- Config panel -->
+        <div class="config-panel">
+            <div class="config-toggle" id="config-toggle">
+                <span id="config-arrow">&#9654;</span> Comparison Config
+            </div>
+            <div class="config-body" id="config-body">
+                <div class="compare-toggle">
+                    <input type="checkbox" id="compare-enabled">
+                    <label for="compare-enabled">Enable comparison mode (run with overrides side-by-side)</label>
+                </div>
+                <div class="config-grid" id="config-grid">
+                    <!-- Populated by JS -->
+                </div>
+                <div class="config-actions">
+                    <button onclick="resetOverrides()">Reset to defaults</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results -->
+        <div id="results-area"></div>
+    </div>
+
+    <script>
+    // Default config (populated on first response, or hardcoded fallback)
+    let defaultConfig = {
+        importance_boost: 0.25,
+        freshness_boost: 0.30,
+        boost_cap: 1.70,
+        min_score: 0.35,
+        dedup_threshold: 0.85,
+        cluster_threshold: 0.75,
+        max_episodic: 5,
+        max_factual: 5
+    };
+
+    const CONFIG_META = {
+        importance_boost:  { label: 'Importance Boost',  min: 0, max: 1, step: 0.05, type: 'range' },
+        freshness_boost:   { label: 'Freshness Boost',   min: 0, max: 1, step: 0.05, type: 'range' },
+        boost_cap:         { label: 'Boost Cap (with warmth)', min: 1, max: 2.5, step: 0.05, type: 'range' },
+        min_score:         { label: 'Min Score (floor)',  min: 0, max: 1, step: 0.05, type: 'range' },
+        dedup_threshold:   { label: 'Dedup Threshold',   min: 0.5, max: 1, step: 0.05, type: 'range' },
+        cluster_threshold: { label: 'Cluster Threshold', min: 0.3, max: 1, step: 0.05, type: 'range' },
+        max_episodic:      { label: 'Max Episodic',      min: 1, max: 20, step: 1, type: 'number' },
+        max_factual:       { label: 'Max Factual',       min: 1, max: 20, step: 1, type: 'number' },
+    };
+
+    let overrideValues = { ...defaultConfig };
+
+    // Build config UI
+    function buildConfigGrid() {
+        const grid = document.getElementById('config-grid');
+        grid.innerHTML = '';
+        for (const [key, meta] of Object.entries(CONFIG_META)) {
+            const field = document.createElement('div');
+            field.className = 'config-field';
+            const val = overrideValues[key];
+            const displayVal = meta.type === 'range' ? val.toFixed(2) : val;
+            field.innerHTML = `
+                <label>${meta.label} <span class="val" id="val-${key}">${displayVal}</span></label>
+                <input type="${meta.type}" id="cfg-${key}"
+                       min="${meta.min}" max="${meta.max}" step="${meta.step}"
+                       value="${val}">
+            `;
+            grid.appendChild(field);
+
+            // Live value update
+            const input = field.querySelector('input');
+            input.addEventListener('input', () => {
+                const v = parseFloat(input.value);
+                overrideValues[key] = v;
+                const display = meta.type === 'range' ? v.toFixed(2) : v;
+                document.getElementById(`val-${key}`).textContent = display;
+            });
+        }
+    }
+
+    function resetOverrides() {
+        overrideValues = { ...defaultConfig };
+        buildConfigGrid();
+    }
+
+    // Config panel toggle
+    document.getElementById('config-toggle').addEventListener('click', () => {
+        const body = document.getElementById('config-body');
+        const arrow = document.getElementById('config-arrow');
+        const open = body.classList.toggle('open');
+        arrow.innerHTML = open ? '&#9660;' : '&#9654;';
+    });
+
+    // Run evaluation
+    async function runEval() {
+        const query = document.getElementById('query-input').value.trim();
+        if (!query) return;
+
+        const btn = document.getElementById('run-btn');
+        btn.disabled = true;
+        btn.textContent = 'Running...';
+
+        const area = document.getElementById('results-area');
+        area.innerHTML = '<div class="loading"><span class="spinner"></span>Running retrieval pipeline...</div>';
+
+        const compareEnabled = document.getElementById('compare-enabled').checked;
+
+        const body = { query };
+        if (compareEnabled) {
+            body.overrides = { ...overrideValues };
+        }
+
+        try {
+            const resp = await fetch('/api/dev/memory-eval', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+            if (!resp.ok) {
+                const err = await resp.text();
+                area.innerHTML = `<div class="empty-state" style="color:var(--error)">Error: ${err}</div>`;
+                return;
+            }
+            const data = await resp.json();
+            // Update default config from what the server told us
+            if (data.baseline && data.baseline.config) {
+                defaultConfig = { ...data.baseline.config };
+            }
+            renderResults(data);
+        } catch (e) {
+            area.innerHTML = `<div class="empty-state" style="color:var(--error)">Request failed: ${e.message}</div>`;
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Run';
+        }
+    }
+
+    // Enter key to run
+    document.getElementById('query-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') runEval();
+    });
+
+    // Render results
+    function renderResults(data) {
+        const area = document.getElementById('results-area');
+        area.innerHTML = '';
+
+        const baseline = data.baseline;
+        const comparison = data.comparison;
+        const hasComparison = comparison !== null && comparison !== undefined;
+
+        // Chunk info
+        if (baseline.chunks && baseline.chunks.length > 1) {
+            const chunkDiv = document.createElement('div');
+            chunkDiv.className = 'chunk-info';
+            chunkDiv.innerHTML = `<span class="stat-label">Query split into ${baseline.chunks.length} chunks:</span> `;
+            baseline.chunks.forEach((c, i) => {
+                const tag = document.createElement('span');
+                tag.className = 'chunk-tag';
+                tag.textContent = c.length > 60 ? c.substring(0, 57) + '...' : c;
+                tag.title = c;
+                chunkDiv.appendChild(tag);
+            });
+            area.appendChild(chunkDiv);
+        }
+
+        // Build ID sets for overlap detection
+        const baselineIds = new Set([
+            ...baseline.episodic.map(r => r.id),
+            ...baseline.factual.map(r => r.id)
+        ]);
+
+        let comparisonIds = new Set();
+        if (hasComparison) {
+            comparisonIds = new Set([
+                ...comparison.episodic.map(r => r.id),
+                ...comparison.factual.map(r => r.id)
+            ]);
+        }
+
+        // Overlap stats (comparison mode)
+        if (hasComparison) {
+            const overlap = [...baselineIds].filter(id => comparisonIds.has(id));
+            const onlyBaseline = [...baselineIds].filter(id => !comparisonIds.has(id));
+            const onlyOverride = [...comparisonIds].filter(id => !baselineIds.has(id));
+
+            const stats = document.createElement('div');
+            stats.className = 'overlap-stats';
+            stats.innerHTML = `
+                <div class="stat-item">
+                    <span class="stat-label">Baseline:</span>
+                    <span class="stat-value">${baselineIds.size}</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-label">Override:</span>
+                    <span class="stat-value">${comparisonIds.size}</span>
+                </div>
+                <div class="stat-item" style="color:var(--success)">
+                    <span class="stat-label">Overlap:</span>
+                    <span class="stat-value">${overlap.length}</span>
+                </div>
+                <div class="stat-item" style="color:var(--info)">
+                    <span class="stat-label">Only in baseline:</span>
+                    <span class="stat-value">${onlyBaseline.length}</span>
+                </div>
+                <div class="stat-item" style="color:var(--warning)">
+                    <span class="stat-label">Only in override:</span>
+                    <span class="stat-value">${onlyOverride.length}</span>
+                </div>
+            `;
+            area.appendChild(stats);
+        }
+
+        // Results columns
+        const container = document.createElement('div');
+        container.className = 'results-container';
+
+        // Build baseline column
+        const baseCol = buildColumn(
+            hasComparison ? 'Baseline (current config)' : 'Results',
+            baseline,
+            hasComparison ? comparisonIds : null,
+            hasComparison ? comparison : null,
+            'baseline'
+        );
+        baseCol.className = 'results-column' + (hasComparison ? '' : ' single');
+        container.appendChild(baseCol);
+
+        // Build comparison column
+        if (hasComparison) {
+            const compCol = buildColumn(
+                'Override config',
+                comparison,
+                baselineIds,
+                baseline,
+                'override'
+            );
+            compCol.className = 'results-column';
+            container.appendChild(compCol);
+        }
+
+        area.appendChild(container);
+    }
+
+    function buildColumn(title, resultSet, otherIds, otherSet, side) {
+        const col = document.createElement('div');
+
+        const totalCount = resultSet.episodic.length + resultSet.factual.length;
+        const scenes = resultSet.scenes || [];
+        const header = document.createElement('div');
+        header.className = 'column-header';
+        const sceneTag = scenes.length > 0 ? ` · ${scenes.length} scene${scenes.length === 1 ? '' : 's'}` : '';
+        header.innerHTML = `<span>${title}</span><span class="count">${totalCount} memories${sceneTag}</span>`;
+        col.appendChild(header);
+
+        // Config summary (in comparison mode)
+        if (otherIds && resultSet.config) {
+            const cfgSummary = document.createElement('div');
+            cfgSummary.style.cssText = 'font-size:10px;color:var(--text-dim);margin-bottom:8px;font-family:monospace;';
+            const cfg = resultSet.config;
+            cfgSummary.textContent = `imp×${cfg.importance_boost} fresh×${cfg.freshness_boost} cap=${cfg.boost_cap} floor=${cfg.min_score}`;
+            col.appendChild(cfgSummary);
+        }
+
+        // Build rank map from the other side for rank comparison
+        let otherRankMap = {};
+        if (otherSet) {
+            let rank = 1;
+            for (const r of [...otherSet.factual, ...otherSet.episodic]) {
+                otherRankMap[r.id] = rank++;
+            }
+        }
+
+        // Build lookup tables for scene members → result rank/content
+        const combined = [...resultSet.factual, ...resultSet.episodic];
+        const rankById = {};
+        const contentById = {};
+        let combinedRank = 1;
+        for (const r of combined) {
+            rankById[r.id] = combinedRank++;
+            contentById[r.id] = r.content || '';
+        }
+        const sceneMemberIds = new Set();
+        scenes.forEach(s => (s.member_ids || []).forEach(id => sceneMemberIds.add(id)));
+
+        // Scenes section
+        if (scenes.length > 0) {
+            const section = document.createElement('div');
+            section.className = 'scenes-section';
+            const label = document.createElement('div');
+            label.className = 'category-label';
+            label.textContent = 'Scenes';
+            section.appendChild(label);
+
+            scenes.forEach((scene, si) => {
+                const card = document.createElement('div');
+                card.className = 'card scene-card';
+
+                const head = document.createElement('div');
+                head.className = 'card-header';
+                head.appendChild(badge(`Scene #${si + 1}`, 'badge-purple'));
+                const peak = typeof scene.peak_score === 'number' ? scene.peak_score : 0;
+                const peakEl = document.createElement('span');
+                peakEl.className = 'stat-value';
+                peakEl.style.color = scoreColor(peak);
+                peakEl.textContent = peak.toFixed(3);
+                peakEl.title = 'Peak combined score (scene position)';
+                head.appendChild(peakEl);
+                head.appendChild(badge(`${scene.member_count || 0} members`, 'badge-dim'));
+                card.appendChild(head);
+
+                const narr = document.createElement('div');
+                narr.className = 'scene-narrative';
+                narr.textContent = scene.narrative || '(no narrative)';
+                card.appendChild(narr);
+
+                const meta = document.createElement('div');
+                meta.className = 'scene-meta';
+                const batchSpan = document.createElement('span');
+                batchSpan.textContent = `batch: ${(scene.batch_id || '').substring(0, 8)}`;
+                batchSpan.title = scene.batch_id || '';
+                meta.appendChild(batchSpan);
+                card.appendChild(meta);
+
+                const members = document.createElement('div');
+                members.className = 'scene-members';
+                (scene.member_ids || []).forEach(mid => {
+                    const line = document.createElement('div');
+                    line.className = 'scene-member-line';
+                    const rank = document.createElement('span');
+                    rank.className = 'rank';
+                    rank.textContent = rankById[mid] !== undefined ? `#${rankById[mid]}` : '#?';
+                    line.appendChild(rank);
+                    const content = document.createElement('span');
+                    content.className = 'content';
+                    const text = contentById[mid] || '(not in results)';
+                    content.textContent = text.length > 120 ? text.substring(0, 117) + '...' : text;
+                    content.title = text;
+                    line.appendChild(content);
+                    members.appendChild(line);
+                });
+                card.appendChild(members);
+
+                section.appendChild(card);
+            });
+            col.appendChild(section);
+        }
+
+        // Factual section
+        if (resultSet.factual.length > 0) {
+            const section = document.createElement('div');
+            section.className = 'category-section';
+            section.innerHTML = '<div class="category-label">Factual</div>';
+            let rank = 1;
+            resultSet.factual.forEach(r => {
+                section.appendChild(buildCard(r, rank++, otherIds, otherRankMap, side, sceneMemberIds));
+            });
+            col.appendChild(section);
+        }
+
+        // Episodic section
+        if (resultSet.episodic.length > 0) {
+            const section = document.createElement('div');
+            section.className = 'category-section';
+            section.innerHTML = '<div class="category-label">Episodic</div>';
+            let rank = 1;
+            resultSet.episodic.forEach(r => {
+                section.appendChild(buildCard(r, rank++, otherIds, otherRankMap, side, sceneMemberIds));
+            });
+            col.appendChild(section);
+        }
+
+        if (totalCount === 0) {
+            col.innerHTML += '<div class="empty-state">No results</div>';
+        }
+
+        return col;
+    }
+
+    function buildCard(r, rank, otherIds, otherRankMap, side, sceneMemberIds) {
+        const card = document.createElement('div');
+        card.className = 'card';
+
+        // Overlap highlighting
+        if (otherIds) {
+            if (otherIds.has(r.id)) {
+                card.classList.add('in-both');
+            } else if (side === 'baseline') {
+                card.classList.add('only-baseline');
+            } else {
+                card.classList.add('only-override');
+            }
+        } else if (sceneMemberIds && sceneMemberIds.has(r.id)) {
+            // Single-column mode: mark scene members with the scene accent.
+            // Skipped in comparison mode so overlap indicators stay readable.
+            card.classList.add('scene-member');
+        }
+
+        // Header
+        const header = document.createElement('div');
+        header.className = 'card-header';
+        header.appendChild(badge(`#${rank}`, 'badge-purple'));
+        if (sceneMemberIds && sceneMemberIds.has(r.id)) {
+            header.appendChild(badge('scene', 'badge-purple'));
+        }
+
+        // Rank comparison
+        if (otherIds && otherRankMap[r.id]) {
+            const otherRank = otherRankMap[r.id];
+            const diff = otherRank - rank;
+            const span = document.createElement('span');
+            span.className = 'rank-change';
+            if (diff > 0) {
+                span.className += ' rank-up';
+                span.textContent = `+${diff}`;
+                span.title = `Ranked ${diff} higher here than other config`;
+            } else if (diff < 0) {
+                span.className += ' rank-down';
+                span.textContent = `${diff}`;
+                span.title = `Ranked ${Math.abs(diff)} lower here than other config`;
+            } else {
+                span.className += ' rank-same';
+                span.textContent = '=';
+                span.title = 'Same rank in both configs';
+            }
+            header.appendChild(span);
+        } else if (otherIds && !otherIds.has(r.id)) {
+            const span = document.createElement('span');
+            span.className = 'rank-change rank-new';
+            span.textContent = 'unique';
+            span.title = 'Only appears in this config';
+            header.appendChild(span);
+        }
+
+        const scoreEl = document.createElement('span');
+        scoreEl.className = 'stat-value';
+        scoreEl.style.color = scoreColor(r.adjusted_score);
+        scoreEl.textContent = r.adjusted_score.toFixed(3);
+        header.appendChild(scoreEl);
+
+        if (r.memory_type) {
+            header.appendChild(badge(r.memory_type, 'badge-blue'));
+        }
+        header.appendChild(badge(r.decay_category || 'standard', 'badge-dim'));
+
+        card.appendChild(header);
+
+        // Content
+        const content = document.createElement('div');
+        content.className = 'memory-content';
+        content.textContent = r.content.length > 300 ? r.content.substring(0, 297) + '...' : r.content;
+        content.title = r.content;
+        card.appendChild(content);
+
+        // Score grid
+        const grid = document.createElement('div');
+        grid.className = 'score-grid';
+        const scores = [
+            ['Semantic', r.semantic_score],
+            ['Importance', r.importance_score],
+            ['Freshness', r.freshness_score],
+            ['Combined', r.combined_score],
+            ['Warmth Boost', r.warmth_boost],
+            ['Adjusted', r.adjusted_score],
+        ];
+        scores.forEach(([label, val]) => {
+            if (val === undefined || val === null) return;
+            const cell = document.createElement('div');
+            cell.className = 'score-cell';
+            cell.innerHTML = `
+                <span class="score-label">${label}: ${Number(val).toFixed(3)}</span>
+                ${renderScoreBar(Number(val))}
+            `;
+            grid.appendChild(cell);
+        });
+        card.appendChild(grid);
+
+        // Timestamp
+        if (r.source_timestamp) {
+            const ts = document.createElement('div');
+            ts.className = 'timestamp';
+            ts.style.marginTop = '6px';
+            ts.textContent = new Date(r.source_timestamp).toLocaleString();
+            card.appendChild(ts);
+        }
+
+        return card;
+    }
+
+    // Helpers (reused from memory.html)
+    function scoreColor(score) {
+        if (score >= 0.7) return 'var(--success)';
+        if (score >= 0.4) return 'var(--warning)';
+        return 'var(--text-dim)';
+    }
+
+    function renderScoreBar(value, max = 1.0) {
+        const pct = Math.min(100, Math.max(0, (value / max) * 100));
+        return `<div class="score-bar"><div class="score-bar-fill" style="width:${pct}%;background:${scoreColor(value)}"></div></div>`;
+    }
+
+    function badge(text, cls) {
+        const el = document.createElement('span');
+        el.className = `badge ${cls}`;
+        el.textContent = text;
+        return el;
+    }
+
+    // Init
+    buildConfigGrid();
+    </script>
+</body>
+</html>

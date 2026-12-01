@@ -1,0 +1,9 @@
+# Line endings: scripts must keep the endings their interpreter expects,
+# whatever the platform of whoever clones the repository.
+* text=auto
+*.sh text eol=lf
+/pattern text eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.woff2 binary

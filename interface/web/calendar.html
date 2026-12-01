@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Pulse Calendar — Pattern Project</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <!-- Standalone fallback for the pulse calendar. The primary view is the
+         in-page overlay on the chat screen (so the session isn't torn down);
+         this page exists for direct links / bookmarks and reuses the same
+         shared renderer (calendar.js) so the two can't drift. -->
+    <div class="pc-page">
+        <div style="display:flex;align-items:center;gap:14px;margin-bottom:12px;">
+            <h1 style="font-size:1.25rem;margin:0;">Pulse Calendar</h1>
+            <a class="pc-btn" href="/">&#8617; Chat</a>
+        </div>
+        <div id="calendar-mount"></div>
+    </div>
+
+    <script>
+        // Honor the saved theme so colors match the chat UI.
+        document.documentElement.setAttribute(
+            'data-theme', localStorage.getItem('pattern-theme') || 'dark');
+    </script>
+    <script src="/static/js/calendar.js"></script>
+    <script>
+        PulseCalendar.mount(document.getElementById('calendar-mount'));
+    </script>
+</body>
+</html>

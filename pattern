@@ -1,0 +1,9 @@
+#!/usr/bin/env sh
+# The `pattern` command: start, stop, status, doctor, setup, profile, autostart.
+# Run `./pattern` with no arguments for help.
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+if [ ! -x "$ROOT/venv/bin/python" ]; then
+    echo "Pattern is not installed yet. Run ./install.sh first." >&2
+    exit 1
+fi
+cd "$ROOT" && exec "$ROOT/venv/bin/python" -m installer "$@"

@@ -1,0 +1,65 @@
+# Pattern Project - runtime dependencies
+#
+# Versions are pinned to the set the test suite last passed on, so every
+# install gets the same libraries. To move to newer versions, raise the pins,
+# run the tests (see requirements-dev.txt) and start the app once.
+# Supported Python: 3.11, 3.12, 3.13.
+
+# Core
+python-dotenv==1.2.4
+requests==2.34.2
+numpy==2.5.4
+rich==15.0.0
+cryptography==50.0.2
+# TOML parsing fallback (3.11+ has tomllib built in)
+tomli==2.5.0
+# IANA time zone database for zoneinfo (Windows does not ship one), and
+# detection of the machine's own zone for the installer
+tzdata==2026.6
+tzlocal==5.4.5
+
+# LLM clients
+anthropic==2.8.0
+# google-genai is the unified Gemini SDK (NOT the legacy google-generativeai).
+# Used for user-selectable Gemini models and the voice pipeline. Imported
+# lazily everywhere it is used.
+google-genai==3.1.0
+
+# Embeddings (pulls in a compatible PyTorch; the first start downloads a
+# small model, about 90 MB)
+sentence-transformers==6.2.0
+
+# Memory clustering (reflective pulse, region pages, the dev cluster view).
+# Imported lazily.
+scikit-learn==1.9.1
+umap-learn==0.6.0
+
+# Web UI (FastAPI + WebSocket, the default interface)
+fastapi==0.162.4
+uvicorn[standard]==0.54.0
+python-multipart==0.0.33
+
+# Image handling (inbound images: decode, resize, thumbnails)
+pillow==13.0.0
+
+# Browser automation for the delegate sub-agent. The browser itself is a
+# separate download: `playwright install chromium`. Needs 1.62 or newer (the
+# delegate reads pages through aria snapshots).
+playwright==1.65.0
+
+# Blog (static site generation)
+Jinja2==3.1.6
+Markdown==3.11.3
+PyYAML==6.0.3
+MarkupSafe==3.0.4
+
+# Feed ingest for the newspaper (pure-Python RSS/Atom parsing)
+feedparser==6.0.14
+
+# Optional integrations. Installed always so that switching one on later is a
+# settings change, not a reinstall.
+python-telegram-bot==22.8
+atproto==0.0.73
+google-api-python-client==2.202.0
+google-auth-oauthlib==1.5.0
+google-auth-httplib2==0.4.4

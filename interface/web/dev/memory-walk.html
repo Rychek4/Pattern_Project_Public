@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Memory Walk - Dev Tools</title>
+    <link rel="stylesheet" href="/static/dev/dev-common.css">
+    <style>
+        .stat-big { text-align: center; padding: 10px; }
+        .stat-big .number { font-size: 28px; font-weight: 700; font-family: monospace; }
+        .stat-big .label {
+            font-size: 11px; color: var(--text-dim);
+            text-transform: uppercase; letter-spacing: 0.5px;
+        }
+        .stat-big.good .number { color: var(--success); }
+        .stat-big.neutral .number { color: var(--info); }
+        .stat-big.warn .number { color: var(--warning); }
+        .stat-big.dim .number { color: var(--text-dim); }
+        .stats-row { display: flex; gap: 8px; flex-wrap: wrap; }
+        .stats-row .stat-big { flex: 1; min-width: 100px; }
+
+        .section-title { font-size: 13px; font-weight: 600; color: var(--purple); margin-bottom: 8px; }
+        .note { font-size: 11px; color: var(--text-dim); font-style: italic; margin-bottom: 8px; line-height: 1.45; }
+        .flags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+
+        .run-btn {
+            background: var(--primary); color: var(--text);
+            border: 1px solid var(--border); border-radius: 4px;
+            padding: 6px 18px; font-size: 12px; cursor: pointer;
+        }
+        .run-btn:hover { border-color: var(--purple); }
+        .run-btn:disabled { opacity: 0.5; cursor: default; }
+        .mini-btn {
+            background: transparent; color: var(--text-dim);
+            border: 1px solid var(--border); border-radius: 4px;
+            padding: 2px 8px; font-size: 10px; cursor: pointer;
+        }
+        .mini-btn:hover { color: var(--text); border-color: var(--purple); }
+        input[type=text], input[type=number], textarea, select {
+            background: var(--surface-alt); color: var(--text);
+            border: 1px solid var(--border); border-radius: 4px;
+            padding: 5px 8px; font-size: 12px; font-family: inherit;
+        }
+        input[type=number] { width: 78px; }
+        .knob { font-size: 11px; color: var(--text-dim); display: inline-flex; align-items: center; gap: 4px; }
+        .knobs { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+
+        .status-box {
+            padding: 8px 10px; border-radius: 6px; font-size: 12px; margin-top: 8px;
+            background: var(--surface-alt); border: 1px solid var(--border);
+        }
+        .status-box.ok { background: rgba(74, 222, 128, 0.08); border: 1px solid rgba(74, 222, 128, 0.25); }
+        .status-box.gated { background: rgba(250, 204, 21, 0.08); border: 1px solid rgba(250, 204, 21, 0.25); }
+        .status-box.error { background: rgba(248, 113, 113, 0.08); border: 1px solid rgba(248, 113, 113, 0.25); }
+
+        .dev-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .dev-table th {
+            text-align: left; color: var(--text-dim); font-weight: 600;
+            padding: 6px 8px; border-bottom: 1px solid var(--border);
+            font-size: 11px; text-transform: uppercase; letter-spacing: 0.3px;
+            position: sticky; top: 0; background: var(--surface);
+        }
+        .dev-table td { padding: 6px 8px; vertical-align: top; border-bottom: 1px solid rgba(42, 58, 94, 0.4); }
+        .dev-table tr:hover { background: var(--surface-alt); }
+        .mono { font-family: 'Consolas', 'Fira Code', monospace; }
+        .mid { color: var(--info); cursor: pointer; font-family: monospace; }
+        .mid:hover { text-decoration: underline; }
+
+        .page-text {
+            white-space: pre-wrap; background: var(--surface-alt);
+            border: 1px solid var(--border); border-radius: 6px;
+            padding: 10px; font-size: 12px; line-height: 1.6; margin: 6px 0 0 0;
+        }
+        .prompt-cell { max-width: 380px; }
+        .prompt-cell .short { cursor: pointer; }
+        .prompt-cell .full { display: none; white-space: pre-wrap; }
+        .prompt-cell.open .short { display: none; }
+        .prompt-cell.open .full { display: block; }
+        .cand-row.detail { display: none; }
+        .cand-row.detail.open { display: table-row; }
+        .cand-row.detail td { background: rgba(31, 41, 64, 0.5); }
+
+        .shares { display: flex; height: 8px; width: 140px; border-radius: 3px; overflow: hidden; background: var(--surface-alt); }
+        .shares .s { background: var(--info); }
+        .shares .b { background: var(--success); }
+        .shares .q { background: var(--warning); }
+        .legend { font-size: 10px; color: var(--text-dim); }
+        .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; vertical-align: middle; margin: 0 3px 0 8px; }
+        .mass-bar { height: 4px; background: var(--purple); border-radius: 2px; margin-top: 3px; }
+        .route-S { background: rgba(96, 165, 250, 0.2); color: var(--info); }
+        .route-B { background: rgba(74, 222, 128, 0.2); color: var(--success); }
+        .route-Q { background: rgba(245, 158, 11, 0.2); color: var(--warning); }
+
+        /* moment cards */
+        .moment {
+            border: 1px solid var(--border); border-radius: 6px;
+            padding: 10px 12px; margin-bottom: 8px; background: var(--surface);
+        }
+        .moment.seed { border-color: rgba(168, 85, 247, 0.35); }
+        .moment.injected { border-color: rgba(74, 222, 128, 0.5); }
+        .moment .head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+        .moment .date { color: var(--purple); font-weight: 600; font-family: monospace; font-size: 12px; }
+        .moment .sentence { font-size: 12px; font-style: italic; line-height: 1.45; margin-top: 2px; }
+        .moment .meta { font-size: 11px; color: var(--text-dim); font-family: monospace; margin-top: 4px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+        .moment .members { margin-top: 6px; font-size: 12px; }
+        .moment .members div { padding: 2px 0 2px 10px; border-left: 2px solid var(--border); margin-bottom: 2px; }
+        .moment .members .m-meta { color: var(--text-dim); font-family: monospace; font-size: 10px; margin-right: 6px; }
+        .moment .from { font-size: 11px; color: var(--text-dim); margin-top: 6px; line-height: 1.5; }
+        .moment .from b { color: var(--text); font-weight: 600; }
+
+        .insertion { font-family: 'Consolas', 'Fira Code', monospace; font-size: 11px; line-height: 1.55;
+                     white-space: pre-wrap; word-break: break-word; border-radius: 6px; overflow: hidden;
+                     border: 1px solid var(--border); }
+        .insertion .part { padding: 10px; }
+        .insertion .recall { background: rgba(96, 165, 250, 0.07); border-left: 3px solid var(--info); }
+        .insertion .walk { background: rgba(168, 85, 247, 0.08); border-left: 3px solid var(--purple); }
+        .insertion .label { font-family: inherit; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px;
+                            color: var(--text-dim); margin-bottom: 6px; }
+        .insertion .recall .label { color: var(--info); }
+        .insertion .walk .label { color: var(--purple); }
+        .loading-state, .error-state { padding: 40px; text-align: center; color: var(--text-dim); }
+        .error-state { color: var(--error); }
+        .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+        .toolbar .grow { flex: 1; min-width: 160px; }
+        .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        @media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
+        .kv { font-size: 12px; line-height: 1.7; }
+        .kv b { color: var(--text-dim); font-weight: 600; margin-right: 6px; }
+        .pct-row { display: grid; grid-template-columns: 170px repeat(6, 1fr); font-size: 11px; }
+        .pct-row > div { padding: 2px 6px; font-family: monospace; }
+        .pct-row.head > div { color: var(--text-dim); text-transform: uppercase; font-size: 10px; }
+        .pct-row > div:first-child { font-family: inherit; color: var(--text-dim); }
+    </style>
+</head>
+<body>
+    <div class="dev-header">
+        <a href="/dev" class="back-link">&larr; Dev Tools</a>
+        <h1>Memory Walk</h1>
+        <span class="subtitle">PPR over the induced memory graph &mdash; the moments it reaches that recall did not</span>
+        <div class="spacer"></div>
+        <div class="status-dot connected"></div>
+    </div>
+
+    <div class="dev-content" style="max-width: 1400px;">
+        <div id="loading" class="loading-state">Loading&hellip;</div>
+        <div id="error" class="error-state" style="display:none;"></div>
+
+        <div id="results" style="display:none;">
+
+            <!-- Graph + feature state -->
+            <div class="card">
+                <div class="stats-row" id="stats-row"></div>
+                <div class="flags" id="flags" style="margin-top:10px;"></div>
+                <div class="note" id="graph-note"></div>
+                <div class="toolbar">
+                    <button class="run-btn" id="rebuild-btn" onclick="rebuildGraph()">Rebuild graph now</button>
+                    <span class="note" style="margin:0;">Reads the store, rebuilds S, B and Q, swaps the cached graph.
+                    Quick, no model. Reflection does this at every pulse and after every extraction; this button is for right now.</span>
+                </div>
+                <div id="hubs-wrap" style="display:none;">
+                    <div class="section-title" style="font-size:11px; margin-top:8px;">Highest S in-degree (the hubs the damping is for)</div>
+                    <table class="dev-table"><tbody id="hubs"></tbody></table>
+                </div>
+            </div>
+
+            <!-- Walk simulator -->
+            <div class="card">
+                <div class="section-title">Walk Simulator &mdash; the memory insertion as the AI would receive it</div>
+                <div class="note">
+                    Type a turn as if the AI had just been sent it. Nothing reaches an LLM, nothing is
+                    written to the log below, and nothing is marked accessed. Recall runs as a
+                    <b>dry run</b> with production's own chunking, ranking and rendering (over a cold
+                    warmth cache), and the walk runs the <b>exact production source</b>
+                    (<code>WalkContextSource.build_for_seeds</code>) with delivery forced on and every
+                    knob below as a one-run override. What you get is the one string a live turn would
+                    prefix to the user message: recall's <code>&lt;relevant_memories&gt;</code> in blue,
+                    scenes where two or more recalled memories converged and bare lines elsewhere, exactly
+                    as the prompt renders it; then the walk's <code>&lt;nearby_moments&gt;</code> in
+                    purple, stitched on after it. Nothing is shown that the model would not see. Below the
+                    insertion, the walk's moments are taken apart: pooled mass, which roads carried it,
+                    the memory and moment each was reached from. That part is for you, never for the AI.
+                    Seed ids skip recall (there is no recall block to show) and pour the water where you say.
+                </div>
+                <textarea id="sim-prompt" rows="3" style="width:100%; resize:vertical;"
+                    placeholder="e.g. the build keeps failing on the same compiler flag..."></textarea>
+                <div class="toolbar" style="margin-top:8px;">
+                    <span class="note" style="margin:0;">or seed ids:</span>
+                    <input type="text" id="sim-seeds" class="grow" placeholder="e.g. 4120, 4133:0.8, 980  (id or id:score; prompt is ignored when set)">
+                </div>
+                <div class="knobs">
+                    <button class="run-btn" id="sim-btn" onclick="runWalk()">Walk</button>
+                    <label class="knob">share ≥ <input type="number" id="sim-floor" step="0.001" min="0" placeholder="cfg" title="eligibility and reach, as a share of the walk's water"></label>
+                    <label class="knob">&alpha; <input type="number" id="sim-alpha" step="0.05" min="0.01" max="0.99" placeholder="cfg"></label>
+                    <label class="knob">&lambda; S <input type="number" id="sim-ls" step="0.05" min="0" placeholder="cfg"></label>
+                    <label class="knob">B <input type="number" id="sim-lb" step="0.05" min="0" placeholder="cfg"></label>
+                    <label class="knob">Q <input type="number" id="sim-lq" step="0.05" min="0" placeholder="cfg"></label>
+                    <label class="knob">seeds
+                        <select id="sim-seedmode"><option value="">cfg</option><option value="memories">memories</option><option value="moments">moments</option></select>
+                    </label>
+                    <label class="knob"><input type="checkbox" id="sim-exclude" checked> exclude seed moments</label>
+                    <label class="knob">moments <input type="number" id="sim-maxm" step="1" min="0" placeholder="cfg" style="width:56px;"></label>
+                    <label class="knob">members <input type="number" id="sim-mpm" step="1" min="1" placeholder="cfg" style="width:56px;"></label>
+                    <label class="knob">singles <input type="number" id="sim-maxs" step="1" min="0" placeholder="cfg" style="width:56px;"></label>
+                    <span class="legend"><i style="background:var(--info)"></i>S resembles
+                        <i style="background:var(--success)"></i>B same stretch
+                        <i style="background:var(--warning)"></i>Q came next</span>
+                </div>
+                <div id="sim-status" style="display:none;"></div>
+
+                <div id="sim-panes" style="display:none; margin-top:10px;">
+                    <div class="section-title" style="font-size:11px;">The insertion, verbatim</div>
+                    <div class="note" id="sim-insertion-note"></div>
+                    <div class="insertion" id="sim-insertion"></div>
+
+                    <div class="section-title" style="font-size:11px; margin-top:14px;">Side by side &mdash; recall's scenes, the walk's moments</div>
+                    <div class="note">
+                        The same object on both sides. Left: the scenes recall actually formed for this
+                        turn &mdash; batches where two or more recalled memories converged, which the
+                        prompt heads with the batch's sentence &mdash; and, under them, recall's bare
+                        lines, which the prompt shows with no header. Right: the moments the walk reached
+                        outside those batches, taken apart. Both come from the blue and purple text above;
+                        nothing here is a grouping the model would not see.
+                    </div>
+                    <div class="two-col">
+                        <div>
+                            <div class="note" id="sim-recall-note" style="margin:0 0 6px 0;"></div>
+                            <div id="sim-recall-scenes"></div>
+                            <div id="sim-recall-lines"></div>
+                        </div>
+                        <div>
+                            <div class="note" id="sim-walk-note" style="margin:0 0 6px 0;"></div>
+                            <div id="sim-moments"></div>
+                            <div id="sim-singles-wrap" style="display:none;">
+                                <div class="section-title" style="font-size:11px; margin-top:8px;">Singles &mdash; memories with no stretch to belong to</div>
+                                <table class="dev-table">
+                                    <thead><tr><th>Id</th><th>Mass</th><th>Shares</th><th>Route</th><th>Seed sim</th><th></th><th>Memory</th></tr></thead>
+                                    <tbody id="sim-single-rows"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                    <details style="margin-top:10px;">
+                        <summary class="note" style="cursor:pointer;">Seeds (the personalization vector), grouped by the batch each came from &mdash; a grouping for the walk's bookkeeping, not what the prompt shows</summary>
+                        <div id="sim-seed-moments" style="margin-top:6px;"></div>
+                    </details>
+                </div>
+            </div>
+
+            <div class="two-col">
+                <!-- Node inspector -->
+                <div class="card">
+                    <div class="section-title">Node Inspector</div>
+                    <div class="note">
+                        One memory's edges in each layer, with the per-node layer weights the walk
+                        hands out from it (a node with no batch carries its whole unit on S). Any
+                        memory id on this page is clickable and lands here.
+                    </div>
+                    <div class="toolbar">
+                        <input type="number" id="node-id" placeholder="memory id" style="width:120px;">
+                        <button class="run-btn" onclick="inspectNode()">Inspect</button>
+                    </div>
+                    <div id="node-out"></div>
+                </div>
+
+                <!-- Distribution -->
+                <div class="card">
+                    <div class="section-title">Where the floor comes from</div>
+                    <div class="note">
+                        Over every row the log holds: how many moments each turn reached outside the
+                        seeds' batches with at least 1% of the walk's water (a trace touches nearly every
+                        batch, so that is the count that means anything; zero means the walk had nothing
+                        recall didn't), how much of the
+                        water stayed on the seeds' own streets (what Scene completion would have cost),
+                        pooled-mass percentiles for the top moment per turn and for every logged moment,
+                        the dominant-route split, and the share each layer delivered. The same numbers
+                        <code>scripts/walk_log_report.py</code> prints. Eligibility is a share of the walk's
+                        water, the same bar that defines "reached"; this replays the log under any share
+                        you type.
+                    </div>
+                    <div class="toolbar">
+                        <label class="knob">replay share ≥ <input type="number" id="dist-floor" step="0.001" min="0" placeholder="e.g. 0.005"></label>
+                        <button class="mini-btn" onclick="loadDistribution()">Replay</button>
+                    </div>
+                    <div id="dist-out" class="kv"></div>
+                </div>
+            </div>
+
+            <!-- Read-time log -->
+            <div class="card">
+                <div class="section-title">Read-Time Log &mdash; every turn the walk ran on</div>
+                <div class="note">
+                    One row per turn recall seeded, newest first, written only by the <b>production</b>
+                    path. <span class="badge badge-green">injected</span> moments went into the prompt.
+                    <span class="badge badge-blue">held</span> cleared the floor, delivery off.
+                    <span class="badge badge-amber">below floor</span> moments exist, none carries the
+                    share (rows logged in an older format carry no bar at all and read "no bar (legacy)").
+                    <span class="badge badge-dim">empty</span> the walk reached no moment outside the seeds' and no single.
+                    <span class="badge badge-red">no seeds in graph</span> every recalled memory was
+                    extracted since the last build &mdash; not a floor problem.
+                    <span class="badge badge-red">no graph</span> nothing could be walked.
+                    Click a row for its moments; Re-run drops the prompt back into the simulator.
+                </div>
+                <div class="toolbar">
+                    <select id="log-filter" onchange="loadLog()">
+                        <option value="">all outcomes</option>
+                        <option value="injected">injected</option>
+                        <option value="held">held</option>
+                        <option value="below_floor">below floor</option>
+                        <option value="empty">empty</option>
+                        <option value="no_seeds_in_graph">no seeds in graph</option>
+                        <option value="no_graph">no graph</option>
+                    </select>
+                    <select id="log-limit" onchange="loadLog()">
+                        <option value="50">last 50</option>
+                        <option value="100" selected>last 100</option>
+                        <option value="250">last 250</option>
+                        <option value="500">last 500</option>
+                    </select>
+                    <button class="mini-btn" onclick="loadLog()">Refresh</button>
+                    <div class="grow"></div>
+                    <span class="note" style="margin:0;" id="log-summary"></span>
+                </div>
+                <div style="max-height:520px; overflow-y:auto;">
+                    <table class="dev-table">
+                        <thead>
+                            <tr><th>When</th><th>Outcome</th><th>Seeds</th><th>Reached</th><th>On seed streets</th><th>Top moment</th><th>Prompt</th><th></th></tr>
+                        </thead>
+                        <tbody id="log-tbody"></tbody>
+                    </table>
+                </div>
+                <div id="log-empty" class="empty-state" style="display:none;"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    // No dev-common.js, deliberately — like /dev/region-pages this page is
+    // pure REST over the cached graph and the log, consumes no live events,
+    // and loading the shared bundle would open a /ws/dev socket for nothing.
+    let STATE = null;
+
+    // ---------------------------------------------------------------- load
+
+    async function loadAll() {
+        try {
+            const resp = await fetch('/api/dev/memory-walk');
+            const data = await resp.json();
+            if (data.status !== 'ok') { showError(data.message || 'Failed to load.'); return; }
+            STATE = data;
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('results').style.display = 'block';
+            renderStats();
+            loadLog();
+            loadDistribution();
+        } catch (e) {
+            showError('Failed to load memory walk state: ' + e);
+        }
+    }
+
+    function showError(msg) {
+        document.getElementById('loading').style.display = 'none';
+        const el = document.getElementById('error');
+        el.style.display = 'block';
+        el.textContent = msg;
+    }
+
+    // --------------------------------------------------------------- stats
+
+    function renderStats() {
+        const d = STATE;
+        const g = d.graph;
+        const t = d.log_totals || {};
+        const st = g ? g.stats : {};
+        const stats = g ? [
+            ['neutral', g.size, 'nodes'],
+            ['neutral', st.batches, 'moments'],
+            ['neutral', st.edges.S, 'S edges'],
+            ['neutral', st.edges.B, 'B edges'],
+            ['neutral', st.edges.Q, 'Q edges'],
+            [st.zero_rows.B ? 'dim' : 'good', st.zero_rows.B, 'no batch'],
+            ['dim', st.S_in_degree_max, 'max in-degree'],
+            ['dim', st.build_seconds + 's', 'build'],
+        ] : [['warn', '—', 'no graph cached']];
+        stats.push(
+            ['good', t.injected || 0, 'injected'],
+            [(t.held || 0) ? 'neutral' : 'dim', t.held || 0, 'held'],
+            [(t.below_floor || 0) ? 'warn' : 'dim', t.below_floor || 0, 'below floor'],
+            [(t.empty || 0) ? 'dim' : 'dim', t.empty || 0, 'empty'],
+            [(t.no_seeds_in_graph || 0) ? 'warn' : 'dim', t.no_seeds_in_graph || 0, 'no seeds in graph'],
+        );
+        document.getElementById('stats-row').innerHTML = stats.map(
+            ([cls, n, label]) =>
+                `<div class="stat-big ${cls}"><div class="number">${n}</div><div class="label">${label}</div></div>`
+        ).join('');
+
+        const c = d.config;
+        const flag = (on, label) =>
+            `<span class="badge ${on ? 'badge-green' : 'badge-dim'}">${label} ${on ? 'on' : 'off'}</span>`;
+        document.getElementById('flags').innerHTML = [
+            flag(c.walk_enabled, 'walk'),
+            flag(c.injection_enabled, 'injection'),
+            flag(c.log_enabled, 'read-time log'),
+            flag(c.rebuild_on_extraction, 'rebuild on extraction'),
+            `<span class="badge badge-blue">eligible &amp; reached ≥ ${(100 * c.min_share).toFixed(1)}% of the walk</span>`,
+            `<span class="badge badge-blue">λ S ${c.lambdas.S} · B ${c.lambdas.B} · Q ${c.lambdas.Q}</span>`,
+            `<span class="badge badge-dim">α ${c.alpha} · ${c.iterations} steps · k ${c.k}</span>`,
+            `<span class="badge badge-dim">seeds: ${c.seed_mode} · seed moments ${c.exclude_seed_moments ? 'excluded' : 'included'}</span>`,
+            `<span class="badge badge-dim">inject ≤${c.max_moments} moments × ${c.members_per_moment} · ≤${c.max_singles} singles · log ${c.log_moments} · keeps ${c.log_keep}</span>`,
+        ].join('');
+
+        const notes = [];
+        if (g) {
+            notes.push(`Graph built ${fmtTime(g.built_at)} over ${g.size} memories ` +
+                       `(${st.batches} moments, ${st.Q_batches_in_order} in narrative order; ` +
+                       `${st.zero_rows.B} memories with no moment).`);
+        } else {
+            notes.push('No graph is cached in this process. Rebuild it to use the simulator ' +
+                       'and the inspector; production builds it at boot, at every pulse, and after ' +
+                       'every extraction when the walk is enabled.');
+        }
+        if (!c.walk_enabled) {
+            notes.push('The walk is OFF: the source is not registered, so no production turn ' +
+                       'walks or logs. The simulator still works — that is what it is for.');
+        } else if (!c.injection_enabled) {
+            notes.push('Injection is OFF: every turn walks and logs, nothing reaches the AI.');
+        }
+        document.getElementById('graph-note').textContent = notes.join(' ');
+
+        const hubs = (st.hubs || []);
+        const wrap = document.getElementById('hubs-wrap');
+        if (hubs.length) {
+            wrap.style.display = 'block';
+            document.getElementById('hubs').innerHTML = hubs.map(h =>
+                `<tr><td>${midLink(h.id)}</td><td class="mono">in ${h.in_degree}</td>` +
+                `<td>${escapeHtml(truncate(h.content || '(no longer in store)', 180))}</td></tr>`
+            ).join('');
+        } else {
+            wrap.style.display = 'none';
+        }
+    }
+
+    async function rebuildGraph() {
+        const btn = document.getElementById('rebuild-btn');
+        btn.disabled = true; btn.textContent = 'Building...';
+        try {
+            const resp = await fetch('/api/dev/memory-walk/rebuild', {method: 'POST'});
+            const d = await resp.json();
+            if (d.status !== 'ok') { document.getElementById('graph-note').textContent = d.message || 'Rebuild failed.'; return; }
+            STATE.graph = d.graph;
+            renderStats();
+        } catch (e) {
+            document.getElementById('graph-note').textContent = 'Rebuild failed: ' + e;
+        } finally {
+            btn.disabled = false; btn.textContent = 'Rebuild graph now';
+        }
+    }
+
+    // ----------------------------------------------------------- simulator
+
+    function parseSeeds(text) {
+        return text.split(/[\s,;]+/).filter(Boolean).map(tok => {
+            const [id, score] = tok.split(':');
+            const n = parseInt(id, 10);
+            if (isNaN(n)) return null;
+            const s = score === undefined ? 1.0 : parseFloat(score);
+            return {id: n, score: isNaN(s) ? 1.0 : s};
+        }).filter(Boolean);
+    }
+
+    function numOrNull(id) {
+        const v = document.getElementById(id).value;
+        return v === '' ? null : parseFloat(v);
+    }
+
+    async function runWalk() {
+        const prompt = document.getElementById('sim-prompt').value.trim();
+        const seeds = parseSeeds(document.getElementById('sim-seeds').value);
+        const btn = document.getElementById('sim-btn');
+        const status = document.getElementById('sim-status');
+        if (!prompt && !seeds.length) return;
+
+        btn.disabled = true; btn.textContent = 'Walking...';
+        status.style.display = 'block';
+        status.className = 'status-box';
+        status.textContent = seeds.length ? 'Walking from the given seeds...' : 'Dry-run recall, then walking...';
+        try {
+            const resp = await fetch('/api/dev/memory-walk/simulate', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    prompt, seed_ids: seeds,
+                    floor: numOrNull('sim-floor'),
+                    alpha: numOrNull('sim-alpha'),
+                    lambda_s: numOrNull('sim-ls'), lambda_b: numOrNull('sim-lb'), lambda_q: numOrNull('sim-lq'),
+                    seed_mode: document.getElementById('sim-seedmode').value || null,
+                    exclude_seed_moments: document.getElementById('sim-exclude').checked,
+                    max_moments: numOrNull('sim-maxm'),
+                    members_per_moment: numOrNull('sim-mpm'),
+                    max_singles: numOrNull('sim-maxs'),
+                }),
+            });
+            renderWalk(await resp.json());
+        } catch (e) {
+            status.className = 'status-box error';
+            status.textContent = 'Request failed: ' + e;
+        } finally {
+            btn.disabled = false; btn.textContent = 'Walk';
+        }
+    }
+
+    const OUTCOME_TEXT = {
+        injected: 'Would inject',
+        held: 'Cleared the bar (delivery is forced on here, so this reads as injected)',
+        below_floor: 'No block: moments exist but none carries the share',
+        empty: 'No block: the walk reached no moment outside the seeds\' own, and no single',
+        no_seeds_in_graph: 'No block: none of the seeds is in the graph — extracted since the last build?',
+        no_graph: 'No block: no graph is cached',
+        no_seeds: 'No walk',
+    };
+
+    function renderWalk(d) {
+        const status = document.getElementById('sim-status');
+        const panes = document.getElementById('sim-panes');
+        status.style.display = 'block';
+
+        if (d.status !== 'ok') {
+            status.className = 'status-box error';
+            status.textContent = d.message || 'Walk failed.';
+            panes.style.display = 'none';
+            return;
+        }
+
+        const p = d.params || {};
+        const paramText = p.alpha == null ? '' :
+            ` α ${p.alpha} · λ S ${(p.lambdas.S).toFixed(2)} B ${(p.lambdas.B).toFixed(2)} Q ${(p.lambdas.Q).toFixed(2)} · seeds ${p.seed_mode} · seed moments ${p.exclude_seed_moments ? 'excluded' : 'included'}`;
+        const share = d.floor == null ? (p.moment_min_share != null ? p.moment_min_share : null) : d.floor;
+        const floorText = share == null ? 'share bar unknown' : `share ≥ ${(100 * share).toFixed(1)}%`;
+        const reach = d.moments_reached == null ? '' :
+            ` Reached <b>${d.moments_reached}</b> moment${d.moments_reached === 1 ? '' : 's'} outside the seeds' own with at least 1% of the walk` +
+            (d.moments_touched != null ? ` (a trace touched ${d.moments_touched})` : '') + `; ` +
+            `<b>${(100 * (d.seed_moment_share || 0)).toFixed(0)}%</b> of the water stayed on the seeds' streets.`;
+        if (d.block) {
+            status.className = 'status-box ok';
+            const nm = (d.moments || []).filter(m => m.injected).length;
+            const ns = (d.singles || []).filter(s => s.injected).length;
+            status.innerHTML = `Would inject <b>${nm}</b> moment${nm === 1 ? '' : 's'} and <b>${ns}</b> single${ns === 1 ? '' : 's'} ` +
+                `at ${floorText}. Seeds from ${escapeHtml(d.seed_source)}: ${d.seeds_in_graph}/${d.seeds.length} in the graph.${reach}` +
+                `<br><span style="color:var(--text-dim);">${escapeHtml(paramText)}</span>` +
+                (d.injection_enabled ? '' :
+                 '<br><span style="color:var(--text-dim);">Injection is disabled in config, so a real ' +
+                 'turn would get nothing — this is the block it would get if it were on.</span>') +
+                (d.floor != null && d.floor !== d.config_floor ?
+                 `<br><span style="color:var(--text-dim);">Config's bar is ${(100 * d.config_floor).toFixed(1)}%; this run used a hypothetical one.</span>` : '');
+        } else {
+            status.className = 'status-box gated';
+            status.innerHTML = `${OUTCOME_TEXT[d.outcome] || d.outcome} (${floorText}). ` +
+                (d.reason ? escapeHtml(d.reason) + '. ' : '') +
+                (d.seeds ? `Seeds from ${escapeHtml(d.seed_source)}: ${d.seeds_in_graph || 0}/${d.seeds.length} in the graph.` : '') +
+                reach + `<br><span style="color:var(--text-dim);">${escapeHtml(paramText)}</span>`;
+        }
+
+        if (!d.seeds || !d.seeds.length) { panes.style.display = 'none'; return; }
+        panes.style.display = 'block';
+
+        // The insertion: recall's block, then the walk's, as one string in two colours.
+        const ins = d.insertion || {};
+        const parts = [];
+        if (ins.recall_block) {
+            parts.push(`<div class="part recall"><div class="label">recall — &lt;relevant_memories&gt;` +
+                (ins.chunks > 1 ? ` · ${ins.chunks} chunks` : '') +
+                (ins.recall_scenes && ins.recall_scenes.length ? ` · ${ins.recall_scenes.length} scene${ins.recall_scenes.length === 1 ? '' : 's'}` : ' · no scene formed') +
+                `</div>${escapeHtml(ins.recall_block)}</div>`);
+        } else if (d.seed_source === 'ids') {
+            parts.push(`<div class="part recall"><div class="label">recall</div>(seed ids given: recall was not run, so there is no recall block to show)</div>`);
+        } else {
+            parts.push(`<div class="part recall"><div class="label">recall</div>(recall returned nothing above the floor)</div>`);
+        }
+        if (ins.walk_block) {
+            parts.push(`<div class="part walk"><div class="label">walk — &lt;nearby_moments&gt;, stitched on after</div>${escapeHtml(ins.walk_block)}</div>`);
+        } else {
+            parts.push(`<div class="part walk"><div class="label">walk</div>(nothing stitched on: ${escapeHtml(OUTCOME_TEXT[d.outcome] || d.outcome)})</div>`);
+        }
+        document.getElementById('sim-insertion').innerHTML = parts.join('');
+        const rb = ins.recall_block ? ins.recall_block.length : 0, wb = ins.walk_block ? ins.walk_block.length : 0;
+        document.getElementById('sim-insertion-note').textContent =
+            `About ${Math.round(rb / 4)} tokens of recall and ${Math.round(wb / 4)} of walk (chars ÷ 4).` +
+            (d.injection_enabled ? '' : ' Injection is off in config, so a live turn gets only the blue part today.');
+
+        // Recall's scenes and bare lines, as the prompt formed them.
+        const scenes = ins.recall_scenes || [];
+        const lines = ins.recall_lines || [];
+        if (d.seed_source === 'ids') {
+            document.getElementById('sim-recall-note').textContent = 'Seed ids given: recall was not run.';
+            document.getElementById('sim-recall-scenes').innerHTML = '';
+            document.getElementById('sim-recall-lines').innerHTML = '';
+        } else {
+            document.getElementById('sim-recall-note').textContent =
+                `${scenes.length} scene${scenes.length === 1 ? '' : 's'} formed, ${lines.length} bare line${lines.length === 1 ? '' : 's'}.`;
+            document.getElementById('sim-recall-scenes').innerHTML = scenes.map(sc => `<div class="moment seed">
+                <div class="head"><span class="date">${escapeHtml(sc.date || '?')}</span><span class="badge badge-purple">scene</span>
+                    <span class="note" style="margin:0;">${sc.members.length} of ${sc.size} memories in this stretch recalled · <span class="mono">${sc.batch_id.slice(0, 8)}</span></span></div>
+                <div class="sentence">${escapeHtml(sc.sentence || '')}</div>
+                <div class="members">${sc.members.map(m =>
+                    `<div><span class="m-meta">${m.score != null ? m.score.toFixed(3) : ''} ${m.category === 'factual' ? 'fact' : 'episodic'}</span>${midLink(m.id)} ${escapeHtml(truncate(m.content || '(gone)', 170))}</div>`).join('')}</div>
+            </div>`).join('');
+            document.getElementById('sim-recall-lines').innerHTML = lines.length ? `<div class="moment seed" style="opacity:0.85;">
+                <div class="head"><span class="date">bare lines</span><span class="note" style="margin:0;">shown in the prompt with no header; each from its own stretch</span></div>
+                <div class="members">${lines.map(m =>
+                    `<div><span class="m-meta">${m.score != null ? m.score.toFixed(3) : ''} ${m.category === 'factual' ? 'fact' : 'episodic'}</span>${midLink(m.id)} ${escapeHtml(truncate(m.content || '(gone)', 170))}</div>`).join('')}</div>
+            </div>` : '';
+        }
+
+        // Seed moments (bookkeeping fold).
+        const seedById = {};
+        for (const s of d.seeds) seedById[s.id] = s;
+        document.getElementById('sim-seed-moments').innerHTML = (d.seed_moments || []).map(sm => {
+            const members = (sm.seeds || []).map(x => {
+                const s = seedById[x.id] || {};
+                return `<div><span class="m-meta">${s.score != null ? s.score.toFixed(3) : ''}${s.in_graph === false ? ' <span class="badge badge-red">not in graph</span>' : ''}</span>${midLink(x.id)} ${escapeHtml(truncate(x.content || '(gone)', 170))}</div>`;
+            }).join('');
+            if (!sm.batch_id) {
+                return `<div class="moment seed"><div class="head"><span class="date">no moment</span><span class="note" style="margin:0;">seeds with no batch</span></div><div class="members">${members}</div></div>`;
+            }
+            return `<div class="moment seed">
+                <div class="head"><span class="date">${escapeHtml(sm.date || '?')}</span>
+                    <span class="note" style="margin:0;">${sm.size} memories in this stretch · ${sm.seed_ids.length} recalled · <span class="mono">${sm.batch_id.slice(0, 8)}</span></span></div>
+                <div class="sentence">${escapeHtml(sm.sentence || '(no account was written for this stretch)')}</div>
+                <div class="members">${members}</div>
+            </div>`;
+        }).join('') || '<div class="note">Recall returned nothing in the graph.</div>';
+
+        // Right: the walk's moments.
+        const moments = d.moments || [];
+        document.getElementById('sim-walk-note').textContent = moments.length
+            ? `${moments.length} shown by pooled mass (${d.moments_reached} carry ≥1% of the walk). The stitched block above holds the eligible ones in time order; the rest are what the floor and cap left out.`
+            : 'No moment outside the seeds\' own received any water.';
+        document.getElementById('sim-moments').innerHTML = moments.map(m => renderMoment(m, d.floor)).join('');
+
+        const singles = d.singles || [];
+        const sw = document.getElementById('sim-singles-wrap');
+        if (singles.length) {
+            sw.style.display = 'block';
+            document.getElementById('sim-single-rows').innerHTML = singles.map(c => `<tr>
+                <td>${midLink(c.id)}</td>
+                <td class="mono">${c.mass.toFixed(5)}</td>
+                <td>${sharesBar(c.shares)}</td>
+                <td><span class="badge route-${c.dominant}">${escapeHtml(c.route)}</span></td>
+                <td class="mono">${(c.seed_sim || 0).toFixed(3)}</td>
+                <td>${verdictBadge(c, d.floor)}</td>
+                <td>${escapeHtml(truncate(c.content || '(no longer in store)', 160))}</td>
+            </tr>`).join('');
+        } else {
+            sw.style.display = 'none';
+        }
+    }
+
+    function verdictBadge(x, floor) {
+        if (x.injected) return '<span class="badge badge-green">injected</span>';
+        if (x.eligible) return '<span class="badge badge-blue">eligible, over cap</span>';
+        return floor == null ? '<span class="badge badge-amber">no bar (legacy)</span>'
+                             : '<span class="badge badge-dim">under the share</span>';
+    }
+
+    function renderMoment(m, floor) {
+        const members = (m.members || []).map(x =>
+            `<div><span class="m-meta">${x.mass.toFixed(5)} <span class="badge route-${x.dominant}" style="font-size:9px;">${x.dominant}</span></span>${midLink(x.id)} ${escapeHtml(truncate(x.content || '(gone)', 170))}</div>`
+        ).join('');
+        const from = ['S', 'B', 'Q'].map(layer => {
+            const rf = (m.reached_from || {})[layer];
+            if (!rf) return null;
+            const where = rf.is_seed ? '<b>a seed</b>'
+                : rf.batch_id ? `the moment <b>${escapeHtml(truncate(rf.sentence || rf.batch_id.slice(0, 8), 90))}</b>`
+                : 'a memory with no moment';
+            return `<span class="badge route-${layer}" style="font-size:9px;">${layer}</span> from ${midLink(rf.id)} ${escapeHtml(truncate(rf.content || '', 80))} — in ${where}`;
+        }).filter(Boolean).join('<br>');
+        const extra = m.member_count > (m.members || []).length ? ` · +${m.member_count - m.members.length} more touched` : '';
+        return `<div class="moment ${m.injected ? 'injected' : ''}">
+            <div class="head"><span class="date">${escapeHtml(m.date || '?')}</span>${verdictBadge(m, floor)}
+                <span class="badge route-${m.dominant}">${escapeHtml(m.route)}</span></div>
+            <div class="sentence">${escapeHtml(m.sentence || '(no account was written for this stretch)')}</div>
+            <div class="meta"><span>mass ${m.mass.toFixed(5)} (${(100 * m.relative).toFixed(0)}% of the walk)</span>${sharesBar(m.shares)}<span>seed sim ${(m.seed_sim || 0).toFixed(3)}</span><span class="mono">${m.batch_id.slice(0, 8)}${extra}</span></div>
+            <div class="members">${members}</div>
+            ${from ? `<div class="from">reached ${from}</div>` : ''}
+        </div>`;
+    }
+
+    function sharesBar(sh) {
+        sh = sh || {};
+        const s = sh.S || 0, b = sh.B || 0, q = sh.Q || 0;
+        const total = s + b + q || 1;
+        const pct = v => (100 * v / total).toFixed(1);
+        return `<span class="shares" title="S ${s.toFixed(5)} · B ${b.toFixed(5)} · Q ${q.toFixed(5)}" style="display:inline-flex; vertical-align:middle;">
+            <span class="s" style="width:${pct(s)}%"></span><span class="b" style="width:${pct(b)}%"></span><span class="q" style="width:${pct(q)}%"></span></span>
+            <span class="legend" style="margin-left:4px;">S ${pct(s)}% · B ${pct(b)}% · Q ${pct(q)}%</span>`;
+    }
+
+    function toggleDetail(row) {
+        const detail = row.nextElementSibling;
+        if (detail) detail.classList.toggle('open');
+    }
+
+    // ------------------------------------------------------------ inspector
+
+    async function inspectNode(id) {
+        const input = document.getElementById('node-id');
+        if (id !== undefined) input.value = id;
+        const mid = parseInt(input.value, 10);
+        const out = document.getElementById('node-out');
+        if (isNaN(mid)) return;
+        out.innerHTML = '<div class="note">Loading…</div>';
+        try {
+            const resp = await fetch(`/api/dev/memory-walk/node/${mid}`);
+            const d = await resp.json();
+            if (d.status !== 'ok') { out.innerHTML = `<div class="status-box gated">${escapeHtml(d.message || d.status)}</div>`; return; }
+            const n = d.node;
+            const w = n.node_weights;
+            const layerTable = (name, edges, label) => `
+                <div class="section-title" style="font-size:11px; margin-top:8px;">
+                    <span class="badge route-${name}">${name}</span> ${label} — ${edges.length} edge${edges.length === 1 ? '' : 's'},
+                    node weight ${(w[name] || 0).toFixed(3)}</div>
+                ${edges.length ? `<table class="dev-table"><tbody>${edges.slice(0, 40).map(e =>
+                    `<tr><td>${midLink(e.id)}</td><td class="mono">${e.weight.toFixed(4)}</td>` +
+                    `<td>${escapeHtml(truncate(e.content || '(gone)', 160))}</td></tr>`).join('')}
+                    ${edges.length > 40 ? `<tr><td colspan="3" class="note">+${edges.length - 40} more</td></tr>` : ''}
+                    </tbody></table>` : '<div class="note">none</div>'}`;
+            out.innerHTML = `
+                <div class="kv"><b>#${n.memory_id}</b> ${escapeHtml(n.content || '(no longer in store)')}</div>
+                <div class="kv"><b>moment</b> <span class="mono">${escapeHtml(n.batch_id || 'none')}</span>
+                    <b>S in-degree</b> <span class="mono">${n.in_degree_S}</span>
+                    ${n.dangling ? '<span class="badge badge-red">dangling</span>' : ''}</div>
+                ${layerTable('S', n.edges.S, 'resembles (out)')}
+                ${layerTable('B', n.edges.B, 'same stretch')}
+                ${layerTable('Q', n.edges.Q, 'came next')}
+                <div class="section-title" style="font-size:11px; margin-top:8px;">
+                    <span class="badge route-S">S</span> points here (in) — ${n.in_edges_S.length}</div>
+                ${n.in_edges_S.length ? `<table class="dev-table"><tbody>${n.in_edges_S.slice(0, 40).map(e =>
+                    `<tr><td>${midLink(e.id)}</td><td class="mono">${e.weight.toFixed(4)}</td>` +
+                    `<td>${escapeHtml(truncate(e.content || '(gone)', 160))}</td></tr>`).join('')}</tbody></table>`
+                    : '<div class="note">nothing points here: this memory is in nobody\'s top-k</div>'}`;
+        } catch (e) {
+            out.innerHTML = `<div class="status-box error">Failed: ${escapeHtml(String(e))}</div>`;
+        }
+    }
+
+    // --------------------------------------------------------- distribution
+
+    async function loadDistribution() {
+        const floor = document.getElementById('dist-floor').value;
+        const out = document.getElementById('dist-out');
+        try {
+            const qs = new URLSearchParams();
+            if (floor !== '') qs.set('floor', floor);
+            const resp = await fetch('/api/dev/memory-walk/distribution?' + qs);
+            const d = await resp.json();
+            if (d.status !== 'ok') { out.textContent = d.message || 'failed'; return; }
+            const s = d.summary;
+            if (!s.rows) {
+                out.innerHTML = '<div class="note">Nothing logged yet. The distribution fills as production turns run with the walk enabled.</div>';
+                return;
+            }
+            const pctRow = (label, dist, digits = 5) => `<div class="pct-row"><div>${label}</div>` +
+                [10, 25, 50, 75, 90, 99].map(p => `<div>${dist[p] == null ? '—' : Number(dist[p]).toFixed(digits)}</div>`).join('') + '</div>';
+            const split = obj => Object.entries(obj).sort((a, b) => b[1] - a[1])
+                .map(([k, v]) => `<span class="badge route-${k}">${k} ${typeof v === 'number' && v < 1 ? (100 * v).toFixed(1) + '%' : v}</span>`).join(' ') || '—';
+            let html = `<div><b>rows</b> ${s.rows}${s.legacy_rows ? ` (${s.legacy_rows} legacy, house-level)` : ''} <b>with moments</b> ${s.turns_with_moments} <b>with singles</b> ${s.turns_with_singles}
+                <b>seeds in graph / recalled</b> ${s.seeds_in_graph_mean.toFixed(1)} / ${s.seed_count_mean.toFixed(1)}</div>
+                <div><b>outcomes</b> ${Object.entries(s.outcomes).map(([k, v]) => `${k.replace(/_/g, ' ')} ${v}`).join(' · ')}</div>
+                <div><b>turns reaching no new moment</b> ${s.moments_reached_zero}</div>
+                <div class="pct-row head"><div></div><div>p10</div><div>p25</div><div>p50</div><div>p75</div><div>p90</div><div>p99</div></div>
+                ${pctRow('moments reached', s.moments_reached, 0)}
+                ${pctRow('seed-street share', s.seed_moment_share, 2)}
+                ${pctRow('top-moment mass', s.top_moment_mass)}
+                ${pctRow('top-moment relative', s.top_moment_relative, 3)}
+                ${pctRow('all-moment mass', s.all_moment_mass)}
+                ${pctRow('moment seed sim', s.moment_seed_sim, 3)}
+                ${pctRow('single mass', s.single_mass)}
+                ${pctRow('single seed sim', s.single_seed_sim, 3)}
+                <div><b>dominant route, top moment per turn</b> ${split(s.routes_top)}</div>
+                <div><b>dominant route, all moments</b> ${split(s.routes_all)}</div>
+                <div><b>mass delivered to moments by layer</b> ${split(s.layer_share)}</div>`;
+            if (s.replay) {
+                const r = s.replay;
+                html += `<div class="status-box" style="margin-top:6px;"><b>Replay at share ≥ ${(100 * r.floor).toFixed(1)}%</b> (cap ${r.max_inject} moments):
+                    ${r.turns_injecting} / ${s.rows} turns would inject (${(100 * r.turns_injecting / s.rows).toFixed(1)}%)` +
+                    (r.turns_injecting ? `, ${r.per_turn_mean.toFixed(2)} moments per injecting turn (max ${r.per_turn_max}), routes ${split(r.routes)}` : '') +
+                    '</div>';
+            }
+            out.innerHTML = html;
+        } catch (e) {
+            out.innerHTML = `<div class="status-box error">Failed: ${escapeHtml(String(e))}</div>`;
+        }
+    }
+
+    // ----------------------------------------------------------- the log
+
+    async function loadLog() {
+        const outcome = document.getElementById('log-filter').value;
+        const limit = document.getElementById('log-limit').value;
+        const tbody = document.getElementById('log-tbody');
+        const empty = document.getElementById('log-empty');
+        try {
+            const qs = new URLSearchParams({limit});
+            if (outcome) qs.set('outcome', outcome);
+            const resp = await fetch('/api/dev/memory-walk/log?' + qs);
+            const d = await resp.json();
+            if (d.status !== 'ok') { tbody.innerHTML = ''; return; }
+
+            const t = d.totals || {};
+            document.getElementById('log-summary').textContent =
+                Object.entries(t).map(([k, v]) => `${v} ${k.replace(/_/g, ' ')}`).join(' · ') +
+                (d.last_at ? ` · last ${fmtTime(d.last_at)}` : '');
+
+            if (!d.entries.length) {
+                tbody.innerHTML = '';
+                empty.style.display = 'block';
+                empty.textContent = d.walk_enabled
+                    ? 'Nothing logged yet. No turn with recall results has run since the walk was enabled.'
+                    : 'Nothing logged, and nothing can be: the walk is disabled, so the source is never ' +
+                      'registered on a turn. Use the simulator above.';
+                return;
+            }
+            empty.style.display = 'none';
+            tbody.innerHTML = d.entries.map(renderLogRow).join('');
+        } catch (e) {
+            tbody.innerHTML = `<tr><td colspan="8" class="note">Failed to load log: ${escapeHtml(String(e))}</td></tr>`;
+        }
+    }
+
+    const OUTCOME_BADGE = {
+        injected: 'badge-green', held: 'badge-blue', below_floor: 'badge-amber',
+        empty: 'badge-dim', no_seeds_in_graph: 'badge-red', no_graph: 'badge-red',
+    };
+
+    function renderLogRow(e) {
+        const short = truncate(e.prompt, 120);
+        const c = e.candidates || {};
+        const moments = c.moments || [];
+        const singles = c.singles || [];
+        const top = moments[0];
+        const topCell = top
+            ? `<span class="mono">${top.mass.toFixed(5)}</span> <span class="badge route-${top.dominant}">${top.dominant}</span> ${escapeHtml(truncate(top.sentence || top.batch_id, 90))}`
+            : (c.legacy ? '<span class="note" style="margin:0;">legacy row (house-level)</span>' : '<span class="note" style="margin:0;">—</span>');
+        const reached = e.moments_reached == null ? '—' : e.moments_reached;
+        const share = e.seed_moment_share == null ? '—' : (100 * e.seed_moment_share).toFixed(0) + '%';
+        const detail = (moments.length ? `<div class="two-col">
+                <div>${(c.seed_moments || []).map(sm => `<div class="moment seed"><div class="head"><span class="date">${escapeHtml(sm.date || (sm.batch_id ? '?' : 'no moment'))}</span></div>
+                    <div class="sentence">${escapeHtml(sm.sentence || '')}</div>
+                    <div class="members">${(sm.seeds || []).map(x => `<div>${midLink(x.id)} ${escapeHtml(truncate(x.content || '(gone)', 150))}</div>`).join('')}</div></div>`).join('') || '<div class="note">no seed moments recorded</div>'}</div>
+                <div>${moments.map(m => renderMoment(m, e.floor)).join('')}</div>
+            </div>` : '') +
+            (singles.length ? `<table class="dev-table" style="margin-top:6px;"><tbody>${singles.map(x =>
+                `<tr><td>${midLink(x.id)}</td><td class="mono">${x.mass.toFixed(5)}</td><td>${sharesBar(x.shares)}</td>` +
+                `<td><span class="badge route-${x.dominant}">${x.dominant}</span></td><td class="mono">${(x.seed_sim || 0).toFixed(3)}</td>` +
+                `<td>${verdictBadge(x, e.floor)}</td><td>${escapeHtml(truncate(x.content || '(gone)', 160))}</td></tr>`).join('')}</tbody></table>` : '') +
+            (!moments.length && !singles.length ? '<div class="note" style="margin:0;">nothing recorded for this turn</div>' : '');
+        const pr = c.params || {};
+        return `<tr class="cand-row" onclick="toggleDetail(this)">
+            <td class="mono" style="white-space:nowrap;">${fmtTime(e.created_at)}</td>
+            <td><span class="badge ${OUTCOME_BADGE[e.outcome] || 'badge-dim'}">${e.outcome === 'below_floor' && e.floor == null ? 'no bar (legacy)' : e.outcome.replace(/_/g, ' ')}</span>
+                ${e.injected_count ? `<div class="note" style="margin:2px 0 0 0;">${e.injected_count} memories injected</div>` : ''}</td>
+            <td class="mono">${e.seeds_in_graph}/${e.seed_count}</td>
+            <td class="mono">${reached}</td>
+            <td class="mono">${share}</td>
+            <td>${topCell}</td>
+            <td class="prompt-cell" onclick="event.stopPropagation(); this.classList.toggle('open')">
+                <div class="short">${escapeHtml(short)}</div>
+                <div class="full">${escapeHtml(e.prompt)}</div>
+            </td>
+            <td><button class="mini-btn" onclick="replay(event)">Re-run</button></td>
+        </tr>
+        <tr class="cand-row detail"><td colspan="8">${detail}
+            <div class="note" style="margin:4px 0 0 0;">graph built ${fmtTime(e.graph_built_at)} · ${e.graph_size || '?'} nodes · bar ${e.floor == null ? 'none (legacy)' : (100 * e.floor).toFixed(1) + '%'}${pr.alpha != null ? ` · α ${pr.alpha} · seeds ${pr.seed_mode} · seed moments ${pr.exclude_seed_moments ? 'excluded' : 'included'}` : ''}</div></td></tr>`;
+    }
+
+    async function replay(ev) {
+        ev.stopPropagation();
+        const row = ev.target.closest('tr');
+        const prompt = row.querySelector('.prompt-cell .full').textContent;
+        document.getElementById('sim-prompt').value = prompt;
+        document.getElementById('sim-seeds').value = '';
+        window.scrollTo({top: 0, behavior: 'smooth'});
+        await runWalk();
+    }
+
+    // ------------------------------------------------------------- utils
+
+    function midLink(id) {
+        return `<span class="mid" onclick="event.stopPropagation(); inspectNode(${id})">#${id}</span>`;
+    }
+    function escapeHtml(s) {
+        const div = document.createElement('div');
+        div.textContent = s == null ? '' : String(s);
+        return div.innerHTML;
+    }
+    function truncate(s, maxLen) {
+        const v = String(s == null ? '' : s);
+        return v.length > maxLen ? v.slice(0, maxLen) + '…' : v;
+    }
+    function fmtTime(ts) {
+        if (!ts) return '';
+        const d = new Date(ts);
+        if (isNaN(d)) return ts;
+        const now = new Date();
+        const sameDay = d.toDateString() === now.toDateString();
+        return sameDay
+            ? d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})
+            : d.toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
+    }
+
+    document.getElementById('sim-prompt').addEventListener('keydown', e => {
+        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') runWalk();
+    });
+    document.getElementById('node-id').addEventListener('keydown', e => { if (e.key === 'Enter') inspectNode(); });
+    document.getElementById('dist-floor').addEventListener('keydown', e => { if (e.key === 'Enter') loadDistribution(); });
+
+    loadAll();
+    </script>
+</body>
+</html>

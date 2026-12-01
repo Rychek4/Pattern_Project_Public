@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Seam Retrieval - Dev Tools</title>
+    <link rel="stylesheet" href="/static/dev/dev-common.css">
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js" charset="utf-8"></script>
+    <style>
+        .seam-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+            margin-top: 12px;
+        }
+        .full-width { grid-column: 1 / -1; }
+
+        .stat-big { text-align: center; padding: 10px; }
+        .stat-big .number {
+            font-size: 28px;
+            font-weight: 700;
+            font-family: monospace;
+        }
+        .stat-big .label {
+            font-size: 11px;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .stat-big.good .number { color: var(--success); }
+        .stat-big.neutral .number { color: var(--info); }
+        .stats-row { display: flex; gap: 8px; flex-wrap: wrap; }
+        .stats-row .stat-big { flex: 1; min-width: 120px; }
+
+        .cluster-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+        .cluster-table th {
+            text-align: left;
+            color: var(--text-dim);
+            font-weight: 600;
+            padding: 6px 8px;
+            border-bottom: 1px solid var(--border);
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+        }
+        .cluster-table td {
+            padding: 6px 8px;
+            border-bottom: 1px solid rgba(42, 58, 94, 0.4);
+            vertical-align: top;
+        }
+        .cluster-table tr:hover { background: var(--surface-alt); }
+        .region-name { color: var(--purple); font-weight: 600; }
+        .region-unnamed { color: var(--text-dim); font-style: italic; }
+
+        .section-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--purple);
+            margin-bottom: 8px;
+        }
+        .note {
+            font-size: 11px;
+            color: var(--text-dim);
+            font-style: italic;
+            margin-bottom: 8px;
+            line-height: 1.4;
+        }
+
+        /* Seam runner form */
+        .runner-form {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+        .anchor-box {
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 10px;
+        }
+        .anchor-box .anchor-title {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--text-dim);
+            margin-bottom: 6px;
+        }
+        .anchor-box select, .anchor-box input, .runner-controls input {
+            width: 100%;
+            background: var(--surface-alt);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 5px 8px;
+            font-size: 12px;
+            margin-bottom: 6px;
+            box-sizing: border-box;
+        }
+        .runner-controls {
+            display: flex;
+            gap: 10px;
+            align-items: flex-end;
+            margin-top: 10px;
+        }
+        .runner-controls .field { flex: 1; }
+        .runner-controls label {
+            font-size: 11px;
+            color: var(--text-dim);
+            display: block;
+            margin-bottom: 3px;
+        }
+        .run-btn {
+            background: var(--primary);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 6px 18px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        .run-btn:hover { border-color: var(--purple); }
+        .run-btn:disabled { opacity: 0.5; cursor: default; }
+
+        .seam-status {
+            margin-top: 10px;
+            padding: 8px 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            line-height: 1.5;
+        }
+        .seam-status.ok { background: rgba(74, 222, 128, 0.08); border: 1px solid rgba(74, 222, 128, 0.25); }
+        .seam-status.gated { background: rgba(250, 204, 21, 0.08); border: 1px solid rgba(250, 204, 21, 0.25); }
+        .seam-status.error { background: rgba(248, 113, 113, 0.08); border: 1px solid rgba(248, 113, 113, 0.25); }
+
+        .seam-result {
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 8px 10px;
+            margin-top: 8px;
+            font-size: 12px;
+            line-height: 1.5;
+        }
+        .seam-result .balance-bar {
+            font-family: monospace;
+            font-size: 11px;
+            color: var(--info);
+        }
+        .seam-result .meta { color: var(--text-dim); font-size: 11px; }
+
+        #heatmap { width: 100%; height: 560px; }
+        #balance-histogram { width: 100%; height: 300px; }
+
+        .loading-state {
+            display: flex; flex-direction: column; align-items: center;
+            justify-content: center; padding: 60px 20px;
+            color: var(--text-dim); gap: 12px;
+        }
+        .spinner {
+            width: 32px; height: 32px;
+            border: 3px solid var(--border);
+            border-top-color: var(--purple);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .error-state { text-align: center; padding: 40px; color: var(--error); }
+    </style>
+</head>
+<body>
+    <div class="dev-header">
+        <a href="/dev" class="back-link">&larr; Dev Tools</a>
+        <h1>Seam Retrieval</h1>
+        <span class="subtitle">Dual-anchor betweenness over the persisted cluster topology</span>
+        <div class="spacer"></div>
+        <div class="status-dot connected"></div>
+    </div>
+    <div class="dev-content" style="max-width: 1400px;">
+        <div id="loading" class="loading-state">
+            <div class="spinner"></div>
+            <div>Loading topology...</div>
+        </div>
+        <div id="error" class="error-state" style="display:none;"></div>
+        <div id="results" style="display:none;">
+
+            <!-- Snapshot stats -->
+            <div class="card">
+                <div class="stats-row" id="stats-row"></div>
+                <div class="note" id="snapshot-note"></div>
+            </div>
+
+            <div class="seam-grid">
+                <!-- Injection simulator -->
+                <div class="card full-width">
+                    <div class="section-title">Injection Simulator</div>
+                    <div class="note">
+                        Type a prompt as if it were a conversation turn. Nothing is sent to any LLM:
+                        the prompt runs the same dual-track memory retrieval a real turn would
+                        (dry-run &mdash; no access counts, live warmth untouched), and regions are
+                        nominated by the <b>union of two signals</b>: warmth votes (what the retrieved
+                        memories belong to &mdash; lived context) and query votes (the prompt matched
+                        directly against region centroids &mdash; explicitly-named topics that blend past
+                        retrieval). Both feed the <b>exact production block builder</b>; you see the
+                        <code>&lt;associative_context&gt;</code> block a pulse would inject &mdash; or the
+                        precise gate that produced silence. Works while the feature is disabled for the AI.
+                        Query votes are cast per <b>atom</b>: the prompt is split at sentence
+                        boundaries (each topic gets its own pure probe) and the whole prompt also
+                        votes as a coarse probe. The atom table below shows every probe's decision
+                        &mdash; including member voting (each atom's nearest memories voting their
+                        cluster labels), which is <b>shadow-logged</b> until promoted in config.
+                        Retrieval itself still uses the production ~90-token windows.
+                        Fidelity caveat: simulated as a <i>first</i> turn (no accumulated warmth from
+                        earlier turns, no dedup/scene reordering).
+                    </div>
+                    <textarea id="sim-prompt" rows="3" placeholder="e.g. I've been thinking about how the garden plan connects to the budget..."
+                        style="width:100%; box-sizing:border-box; background:var(--surface-alt); color:var(--text); border:1px solid var(--border); border-radius:4px; padding:8px; font-size:12px; font-family:inherit; resize:vertical;"></textarea>
+                    <div style="margin-top:8px;">
+                        <button class="run-btn" id="sim-btn" onclick="runSimulation()">Simulate Injection</button>
+                    </div>
+                    <div id="sim-status" style="display:none;"></div>
+                    <div id="sim-block" style="display:none; margin-top:10px;">
+                        <div class="section-title" style="font-size:11px;">Injected block (verbatim)</div>
+                        <pre id="sim-block-text" style="white-space:pre-wrap; background:var(--surface-alt); border:1px solid var(--border); border-radius:6px; padding:10px; font-size:11px; line-height:1.5; margin:0;"></pre>
+                    </div>
+                    <div id="sim-trace" style="display:none; margin-top:10px;">
+                        <div class="section-title" style="font-size:11px;">Trace</div>
+                        <div id="sim-votes" class="note" style="font-style:normal;"></div>
+                        <div id="sim-pairs" class="note" style="font-style:normal;"></div>
+                        <div id="sim-atoms-wrap" style="display:none; max-height:300px; overflow-y:auto; margin-top:6px;">
+                            <div class="section-title" style="font-size:11px;" id="sim-atoms-title">Query atoms</div>
+                            <table class="cluster-table">
+                                <thead>
+                                    <tr><th>Atom</th><th>Gen</th><th>Outcome</th><th>Centroid (top-5 pre-floor)</th><th>Member votes (k-NN)</th></tr>
+                                </thead>
+                                <tbody id="sim-atoms-tbody"></tbody>
+                            </table>
+                        </div>
+                        <div style="max-height:260px; overflow-y:auto; margin-top:6px;">
+                            <table class="cluster-table">
+                                <thead>
+                                    <tr><th>Warm Memory</th><th>Warmth</th><th>Region</th><th>Via</th></tr>
+                                </thead>
+                                <tbody id="sim-warm-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Seam runner -->
+                <div class="card full-width">
+                    <div class="section-title">Seam Runner</div>
+                    <div class="note">
+                        Runs the exact production primitive (<code>find_seam_memories</code>) with optional
+                        floor override. The floor override affects only this page &mdash; production reads
+                        <code>SEAM_BALANCE_FLOOR</code> from config.
+                    </div>
+                    <div class="runner-form">
+                        <div class="anchor-box">
+                            <div class="anchor-title">Anchor A</div>
+                            <select id="a-mode" onchange="modeChanged('a')">
+                                <option value="label">Region (by name)</option>
+                                <option value="memory_id">Memory ID</option>
+                                <option value="topic">Topic phrase</option>
+                            </select>
+                            <select id="a-label"></select>
+                            <input id="a-text" type="text" placeholder="" style="display:none;"
+                                   onblur="previewSnap('a')">
+                            <div id="a-snap" class="note" style="font-style:normal; display:none;"></div>
+                        </div>
+                        <div class="anchor-box">
+                            <div class="anchor-title">Anchor B</div>
+                            <select id="b-mode" onchange="modeChanged('b')">
+                                <option value="label">Region (by name)</option>
+                                <option value="memory_id">Memory ID</option>
+                                <option value="topic">Topic phrase</option>
+                            </select>
+                            <select id="b-label"></select>
+                            <input id="b-text" type="text" placeholder="" style="display:none;"
+                                   onblur="previewSnap('b')">
+                            <div id="b-snap" class="note" style="font-style:normal; display:none;"></div>
+                        </div>
+                    </div>
+                    <div class="runner-controls">
+                        <div class="field">
+                            <label>Balance floor (config: <span id="floor-default"></span>)</label>
+                            <input id="floor-input" type="number" step="0.05" min="0" max="1">
+                        </div>
+                        <div class="field">
+                            <label>Max results</label>
+                            <input id="limit-input" type="number" step="1" min="1" max="50" value="10">
+                        </div>
+                        <button class="run-btn" id="run-btn" onclick="runSeam()">Read the Seam</button>
+                    </div>
+                    <div id="seam-status" style="display:none;"></div>
+                    <div id="related-regions" style="display:none; margin-top:10px;">
+                        <div class="section-title" style="font-size:11px;">Related Regions (the "third topics" between these anchors)</div>
+                        <div class="note">
+                            Every seam candidate grouped by the region it belongs to, ranked by best
+                            balance. This is the topic-level answer; the memory list below is the evidence.
+                        </div>
+                        <div id="related-regions-list" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+                    </div>
+                    <div id="seam-results"></div>
+                </div>
+
+                <!-- Balance distribution -->
+                <div class="card full-width" id="histogram-card" style="display:none;">
+                    <div class="section-title">Balance Distribution for This Pair</div>
+                    <div class="note">
+                        Every memory's min(sim_A, sim_B), split by whether it belongs to an anchor cluster
+                        (rim material, filtered in production) or not (seam-eligible). The red line is the
+                        active floor. Genuine bridges show as seam-eligible mass to the right of the line;
+                        a distribution that only has rim mass above the floor means this pair has no real seam.
+                    </div>
+                    <div id="balance-histogram"></div>
+                </div>
+
+                <!-- Inter-centroid heatmap -->
+                <div class="card full-width">
+                    <div class="section-title">Inter-Centroid Similarity</div>
+                    <div class="note">
+                        Which region pairs can have a seam at all. Cells below the gate
+                        (<span id="gate-value"></span>) are refused by production &mdash; those regions don't touch.
+                        Click any cell to load that pair into the runner.
+                    </div>
+                    <div id="heatmap"></div>
+                </div>
+
+                <!-- Named regions table -->
+                <div class="card full-width">
+                    <div class="section-title">Regions in Latest Snapshot</div>
+                    <div class="note">
+                        Every region is renamed in the AI's voice on each reflective pulse, from its
+                        current memories — the previous name is only a suggestion the model may overrule,
+                        so names track content instead of drifting off it, and may re-word between pulses.
+                        Unnamed regions mean the naming pass hasn't run with an LLM router yet (it runs on
+                        reflective pulses; dev-page force refresh carries previous names forward only).
+                    </div>
+                    <div style="max-height:420px; overflow-y:auto;">
+                        <table class="cluster-table">
+                            <thead>
+                                <tr><th>Label</th><th>Region Name</th><th>Size</th><th>Silhouette</th></tr>
+                            </thead>
+                            <tbody id="regions-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    let topo = null;
+
+    function regionDisplay(c) {
+        return c.name ? c.name : `cluster ${c.label}`;
+    }
+
+    async function loadTopology() {
+        try {
+            const resp = await fetch('/api/dev/seams/topology');
+            const data = await resp.json();
+            if (data.status !== 'ok') {
+                document.getElementById('loading').style.display = 'none';
+                const err = document.getElementById('error');
+                err.textContent = data.message || 'No topology available.';
+                err.style.display = 'block';
+                return;
+            }
+            topo = data;
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('results').style.display = 'block';
+            renderStats();
+            renderRegionsTable();
+            renderHeatmap();
+            populateAnchorSelects();
+            document.getElementById('floor-default').textContent = topo.config.balance_floor;
+            document.getElementById('floor-input').value = topo.config.balance_floor;
+            document.getElementById('gate-value').textContent = topo.config.intercentroid_gate;
+        } catch (e) {
+            document.getElementById('loading').style.display = 'none';
+            const err = document.getElementById('error');
+            err.textContent = 'Failed to load topology: ' + e;
+            err.style.display = 'block';
+        }
+    }
+
+    function renderStats() {
+        const named = topo.clusters.filter(c => c.name).length;
+        document.getElementById('stats-row').innerHTML = `
+            <div class="stat-big neutral"><div class="number">#${topo.snapshot_id}</div><div class="label">Snapshot</div></div>
+            <div class="stat-big neutral"><div class="number">${topo.cluster_count}</div><div class="label">Regions</div></div>
+            <div class="stat-big ${named === topo.cluster_count ? 'good' : 'neutral'}"><div class="number">${named}</div><div class="label">Named</div></div>
+            <div class="stat-big neutral"><div class="number">${topo.memory_count}</div><div class="label">Memories</div></div>
+            <div class="stat-big neutral"><div class="number">${topo.silhouette_score.toFixed(3)}</div><div class="label">Silhouette</div></div>
+        `;
+        document.getElementById('snapshot-note').textContent =
+            `Snapshot created ${topo.created_at}. Read-only view — nothing on this page recomputes the analysis or touches production injection.`;
+    }
+
+    function renderRegionsTable() {
+        const tbody = document.getElementById('regions-tbody');
+        tbody.innerHTML = topo.clusters
+            .slice()
+            .sort((a, b) => b.size - a.size)
+            .map(c => `
+                <tr>
+                    <td style="font-family:monospace;">${c.label}</td>
+                    <td class="${c.name ? 'region-name' : 'region-unnamed'}">${c.name || 'unnamed'}</td>
+                    <td>${c.size}</td>
+                    <td style="font-family:monospace;">${c.mean_silhouette.toFixed(3)}</td>
+                </tr>
+            `).join('');
+    }
+
+    function renderHeatmap() {
+        const names = topo.labels.map(l => {
+            const c = topo.clusters.find(c => c.label === l);
+            return regionDisplay(c);
+        });
+        const gate = topo.config.intercentroid_gate;
+        // Blank the diagonal so the color scale describes pair structure
+        const z = topo.intercentroid.map((row, i) =>
+            row.map((v, j) => i === j ? null : v));
+
+        Plotly.newPlot('heatmap', [{
+            z: z, x: names, y: names,
+            type: 'heatmap',
+            colorscale: [
+                [0.0, '#101726'],
+                [Math.max(0.001, Math.min(0.999, gate)), '#2a3a5e'],
+                [Math.max(0.002, Math.min(0.9995, gate + 0.001)), '#7c5cbf'],
+                [1.0, '#e8d44d'],
+            ],
+            zmin: 0, zmax: 1,
+            hovertemplate: '%{y} &harr; %{x}<br>similarity: %{z:.3f}<extra></extra>',
+        }], {
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            plot_bgcolor: 'rgba(0,0,0,0)',
+            font: { color: '#8b95ab', size: 10 },
+            margin: { l: 160, r: 20, t: 10, b: 140 },
+            xaxis: { tickangle: -40 },
+        }, { responsive: true });
+
+        document.getElementById('heatmap').on('plotly_click', (ev) => {
+            const pt = ev.points[0];
+            const labelA = topo.labels[pt.pointIndex[0]];  // y = row
+            const labelB = topo.labels[pt.pointIndex[1]];  // x = col
+            if (labelA === labelB) return;
+            setAnchor('a', labelA);
+            setAnchor('b', labelB);
+            runSeam();
+        });
+    }
+
+    function populateAnchorSelects() {
+        const options = topo.clusters
+            .slice()
+            .sort((a, b) => b.size - a.size)
+            .map(c => `<option value="${c.label}">${regionDisplay(c)} (${c.size})</option>`)
+            .join('');
+        document.getElementById('a-label').innerHTML = options;
+        document.getElementById('b-label').innerHTML = options;
+        // Default B to the second region so the default run isn't same-cluster
+        if (topo.clusters.length > 1) {
+            document.getElementById('b-label').selectedIndex = 1;
+        }
+    }
+
+    function setAnchor(which, label) {
+        document.getElementById(`${which}-mode`).value = 'label';
+        modeChanged(which);
+        document.getElementById(`${which}-label`).value = label;
+    }
+
+    function modeChanged(which) {
+        const mode = document.getElementById(`${which}-mode`).value;
+        const labelSel = document.getElementById(`${which}-label`);
+        const textInput = document.getElementById(`${which}-text`);
+        labelSel.style.display = mode === 'label' ? '' : 'none';
+        textInput.style.display = mode === 'label' ? 'none' : '';
+        textInput.placeholder = mode === 'memory_id'
+            ? 'memory ID, e.g. 1883'
+            : 'topic phrase, e.g. baseball history';
+    }
+
+    function anchorSpec(which) {
+        const mode = document.getElementById(`${which}-mode`).value;
+        if (mode === 'label') {
+            return { label: parseInt(document.getElementById(`${which}-label`).value, 10) };
+        }
+        const text = document.getElementById(`${which}-text`).value.trim();
+        if (mode === 'memory_id') return { memory_id: parseInt(text, 10) };
+        return { topic: text };
+    }
+
+    async function runSeam() {
+        const btn = document.getElementById('run-btn');
+        btn.disabled = true;
+        btn.textContent = 'Reading...';
+        const statusEl = document.getElementById('seam-status');
+        const resultsEl = document.getElementById('seam-results');
+        try {
+            const body = {
+                anchor_a: anchorSpec('a'),
+                anchor_b: anchorSpec('b'),
+                balance_floor: parseFloat(document.getElementById('floor-input').value),
+                limit: parseInt(document.getElementById('limit-input').value, 10),
+            };
+            const resp = await fetch('/api/dev/seams/run', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+            const data = await resp.json();
+            renderSeamResult(data);
+        } catch (e) {
+            statusEl.className = 'seam-status error';
+            statusEl.textContent = 'Seam run failed: ' + e;
+            statusEl.style.display = 'block';
+            resultsEl.innerHTML = '';
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Read the Seam';
+        }
+    }
+
+    function renderSeamResult(data) {
+        const statusEl = document.getElementById('seam-status');
+        const resultsEl = document.getElementById('seam-results');
+        statusEl.style.display = 'block';
+
+        if (data.status === 'anchor_error' || data.status === 'no_topology') {
+            statusEl.className = 'seam-status error';
+            statusEl.textContent = data.message;
+            resultsEl.innerHTML = '';
+            document.getElementById('histogram-card').style.display = 'none';
+            return;
+        }
+
+        const anchorLine = `A: ${data.anchor_a.note} &nbsp;&harr;&nbsp; B: ${data.anchor_b.note}` +
+            ` &nbsp;&mdash;&nbsp; inter-centroid ${data.intercentroid_similarity.toFixed(3)}`;
+
+        // Related regions: the topic-level rollup
+        const regionsCard = document.getElementById('related-regions');
+        if (data.related_regions && data.related_regions.length > 0) {
+            document.getElementById('related-regions-list').innerHTML =
+                data.related_regions.map(r => `
+                    <span style="border:1px solid var(--border); border-radius:12px; padding:3px 10px; font-size:11px;">
+                        <b style="color:var(--purple);">${r.region}</b>
+                        <span style="color:var(--text-dim);"> &middot; ${r.count} mem${r.count === 1 ? '' : 's'} &middot; best ${r.max_balance.toFixed(2)}</span>
+                    </span>`).join('');
+            regionsCard.style.display = 'block';
+        } else {
+            regionsCard.style.display = 'none';
+        }
+
+        if (data.status !== 'ok' || data.memories.length === 0) {
+            statusEl.className = data.status === 'gated' ? 'seam-status gated' : 'seam-status ok';
+            statusEl.innerHTML = `${anchorLine}<br>${data.message}`;
+            resultsEl.innerHTML = '';
+        } else {
+            statusEl.className = 'seam-status ok';
+            statusEl.innerHTML = `${anchorLine}<br>${data.message}`;
+            resultsEl.innerHTML = data.memories.map(m => {
+                const region = m.cluster_label === -1 ? 'noise'
+                    : (m.cluster_label === null ? 'unlabeled'
+                    : (m.cluster_name || `cluster ${m.cluster_label}`));
+                return `
+                    <div class="seam-result">
+                        <div>${m.content}</div>
+                        <div class="balance-bar">balance ${m.balance.toFixed(3)} &nbsp; (A ${m.sim_a.toFixed(3)} / B ${m.sim_b.toFixed(3)})</div>
+                        <div class="meta">memory #${m.memory_id} &middot; ${m.memory_type || 'memory'} &middot; region: ${region} &middot; ${m.source_timestamp || ''}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        renderHistogram(data);
+    }
+
+    function renderHistogram(data) {
+        const card = document.getElementById('histogram-card');
+        if (!data.profile) { card.style.display = 'none'; return; }
+        card.style.display = 'block';
+
+        const floor = parseFloat(document.getElementById('floor-input').value);
+        const traces = [
+            {
+                x: data.profile.third_balances, type: 'histogram', name: 'seam-eligible (third label / noise / unlabeled)',
+                xbins: { start: 0.15, end: 1.0, size: 0.025 },
+                marker: { color: 'rgba(124, 92, 191, 0.75)' },
+            },
+            {
+                x: data.profile.anchor_balances, type: 'histogram', name: 'anchor-cluster rims (filtered in production)',
+                xbins: { start: 0.15, end: 1.0, size: 0.025 },
+                marker: { color: 'rgba(139, 149, 171, 0.45)' },
+            },
+        ];
+        Plotly.newPlot('balance-histogram', traces, {
+            barmode: 'overlay',
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            plot_bgcolor: 'rgba(0,0,0,0)',
+            font: { color: '#8b95ab', size: 10 },
+            margin: { l: 50, r: 20, t: 10, b: 40 },
+            xaxis: { title: 'min(sim_A, sim_B)', range: [0.15, 1.0] },
+            yaxis: { title: 'memories' },
+            legend: { orientation: 'h', y: 1.12 },
+            shapes: [{
+                type: 'line', x0: floor, x1: floor, y0: 0, y1: 1, yref: 'paper',
+                line: { color: '#f87171', width: 2, dash: 'dash' },
+            }],
+        }, { responsive: true });
+    }
+
+    async function previewSnap(which) {
+        const text = document.getElementById(`${which}-text`).value.trim();
+        const mode = document.getElementById(`${which}-mode`).value;
+        const out = document.getElementById(`${which}-snap`);
+        if (mode !== 'topic' || !text) { out.style.display = 'none'; return; }
+        try {
+            const resp = await fetch('/api/dev/seams/snap', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text }),
+            });
+            const data = await resp.json();
+            if (data.status !== 'ok') { out.style.display = 'none'; return; }
+            out.innerHTML = 'Would snap to: ' + data.matches.map((m, i) => {
+                const below = m.similarity < data.snap_floor;
+                const style = i === 0
+                    ? (below ? 'color:var(--error);' : 'color:var(--purple); font-weight:600;')
+                    : 'color:var(--text-dim);';
+                return `<span style="${style}">${m.region} (${m.similarity.toFixed(2)})</span>`;
+            }).join(' &middot; ') +
+            (data.matches[0].similarity < data.snap_floor
+                ? ` <span style="color:var(--error);">— below snap floor ${data.snap_floor}, anchor would error</span>`
+                : '');
+            out.style.display = 'block';
+        } catch (e) { out.style.display = 'none'; }
+    }
+
+    function renderAtoms(atoms, shadowMode) {
+        const wrap = document.getElementById('sim-atoms-wrap');
+        if (!atoms.length) { wrap.style.display = 'none'; return; }
+        wrap.style.display = 'block';
+        document.getElementById('sim-atoms-title').textContent =
+            `Query atoms (member voting: ${shadowMode ? 'shadow — logged, not acted on' : 'ACTIVE'})`;
+
+        const regionOf = (v) => v.region || ('cluster ' + v.label);
+        document.getElementById('sim-atoms-tbody').innerHTML = atoms.map(a => {
+            const votedLabels = new Set(a.centroid_votes.map(v => v.label));
+            const centroidCell = a.centroid_sims.length
+                ? a.centroid_sims.map(s => {
+                    const survived = votedLabels.has(s.label);
+                    const style = survived ? 'color:var(--purple); font-weight:600;' : 'color:var(--text-dim);';
+                    return `<span style="${style}">${regionOf(s)} ${s.sim.toFixed(2)}</span>`;
+                  }).join(' &middot; ')
+                : '<span style="color:var(--text-dim);">—</span>';
+
+            // Label coherence across k-NN hits is THE probe-vs-target
+            // diagnostic: no centroid vote + coherent member label = the
+            // centroid is misplaced; incoherent labels = blurred atom.
+            const hitLabels = a.member_hits.filter(h => h.label !== null).map(h => h.label);
+            const coherent = hitLabels.length >= 2 && new Set(hitLabels).size === 1;
+            const memberCell = a.member_votes.length
+                ? a.member_votes.map(v => `${regionOf(v)} ${v.sim.toFixed(2)}`).join(' &middot; ') +
+                  ` <span style="color:var(--text-dim);">(${a.member_hits.length} hit${a.member_hits.length === 1 ? '' : 's'}` +
+                  (coherent && !a.centroid_votes.length ? ', coherent but centroid-abstained — a misplaced centroid' : '') + ')</span>'
+                : `<span style="color:var(--text-dim);">${a.member_hits.length ? 'all hits noise/unlabeled' : 'no hits above floor'}</span>`;
+
+            const outcome = a.status === 'voted'
+                ? `<span style="color:var(--purple);">voted (${a.acted_on})</span>`
+                : `<span style="color:var(--text-dim);">${a.status}</span>`;
+
+            return `<tr>
+                <td style="max-width:260px;">${a.text.length > 90 ? a.text.slice(0, 90) + '…' : a.text}</td>
+                <td style="color:var(--text-dim);">${a.generator}</td>
+                <td>${outcome}</td>
+                <td>${centroidCell}</td>
+                <td>${memberCell}</td>
+            </tr>`;
+        }).join('');
+    }
+
+    async function runSimulation() {
+        const btn = document.getElementById('sim-btn');
+        const statusEl = document.getElementById('sim-status');
+        const blockCard = document.getElementById('sim-block');
+        const traceCard = document.getElementById('sim-trace');
+        btn.disabled = true; btn.textContent = 'Simulating...';
+        try {
+            const resp = await fetch('/api/dev/seams/simulate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ prompt: document.getElementById('sim-prompt').value }),
+            });
+            const data = await resp.json();
+            statusEl.style.display = 'block';
+
+            if (data.status !== 'ok') {
+                statusEl.className = 'seam-status error';
+                statusEl.textContent = data.message || 'Simulation failed.';
+                blockCard.style.display = 'none';
+                traceCard.style.display = 'none';
+                return;
+            }
+
+            if (data.block) {
+                statusEl.className = 'seam-status ok';
+                statusEl.textContent =
+                    `Block WOULD be injected — ${data.selected.length} memor${data.selected.length === 1 ? 'y' : 'ies'} ` +
+                    `(retrieved ${data.retrieved_count}, topic-warmed ${data.topic_warmed_count}).`;
+                document.getElementById('sim-block-text').textContent = data.block;
+                blockCard.style.display = 'block';
+            } else {
+                statusEl.className = 'seam-status gated';
+                statusEl.textContent =
+                    `NO block — ${data.reason} (retrieved ${data.retrieved_count}, ` +
+                    `topic-warmed ${data.topic_warmed_count}). Silence is the designed common case.`;
+                blockCard.style.display = 'none';
+            }
+
+            // Trace: votes, pair statuses, warm-memory table
+            traceCard.style.display = 'block';
+            document.getElementById('sim-votes').innerHTML = data.votes.length
+                ? 'Region votes: ' + data.votes.map(v => {
+                    const parts = [];
+                    if (v.warmth > 0) parts.push(`${v.warmth.toFixed(2)}&nbsp;warmth`);
+                    if (v.query > 0) parts.push(`${v.query.toFixed(2)}&nbsp;query`);
+                    return `<b>${v.region || 'cluster ' + v.label}</b> (${v.mass.toFixed(3)}: ${parts.join(' + ')})`;
+                  }).join(' &middot; ')
+                : 'Region votes: none (no warm memory belongs to a cluster, and the prompt matched no region).';
+            document.getElementById('sim-pairs').innerHTML = data.pairs.length
+                ? 'Seams read: ' + data.pairs.map(p =>
+                    `${p.region_a || 'cluster ' + p.label_a} &harr; ${p.region_b || 'cluster ' + p.label_b} ` +
+                    `[${p.status}, g=${p.intercentroid.toFixed(2)}, ${p.candidates} candidate${p.candidates === 1 ? '' : 's'}]`
+                  ).join(' &middot; ')
+                : 'Seams read: none.';
+            renderAtoms(data.atoms || [], data.shadow_mode);
+            document.getElementById('sim-warm-tbody').innerHTML = data.warm.map(w => `
+                <tr>
+                    <td>${w.content ? w.content : '<span style="color:var(--text-dim);">#' + w.memory_id + '</span>'}</td>
+                    <td style="font-family:monospace;">${w.warmth.toFixed(3)}</td>
+                    <td>${w.region}</td>
+                    <td style="color:var(--text-dim);">${w.source}</td>
+                </tr>`).join('');
+        } catch (e) {
+            statusEl.style.display = 'block';
+            statusEl.className = 'seam-status error';
+            statusEl.textContent = 'Simulation failed: ' + e;
+        } finally {
+            btn.disabled = false; btn.textContent = 'Simulate Injection';
+        }
+    }
+
+    loadTopology();
+    </script>
+</body>
+</html>

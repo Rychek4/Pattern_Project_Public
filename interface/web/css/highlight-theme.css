@@ -1,0 +1,82 @@
+/* =========================================================================
+   Syntax highlighting (highlight.js)
+
+   Replaces the CDN github-dark/github stylesheets, which carried their own
+   palette (including saturated blue keywords) and had to be swapped by JS
+   on every theme change. Driven entirely by the theme variables now, so
+   code blocks follow [data-theme] with no network fetch and no script.
+
+   Token hues are assigned for separation, not convention: no blue anywhere,
+   and every token clears 4.5:1 against --bg-code in both modes.
+
+   Lives in its own file because it has two consumers: the main document
+   (linked from index.html, for code blocks in the transcript) and the canvas
+   document shadow root (fetched and adopted by canvas.js, for code blocks in
+   presented documents). Shadow roots do not inherit stylesheets, only custom
+   properties — so the rules have to be applied twice, but they are written
+   once. Every declaration here reads a theme token and nothing else, which
+   is what lets the same text serve both surfaces in both themes.
+   ========================================================================= */
+.hljs {
+    background: var(--bg-code);
+    color: var(--text-primary);
+}
+
+/* Comments recede — the one place metadata contrast is deliberate. */
+.hljs-comment,
+.hljs-quote {
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-type,
+.hljs-doctag {
+    color: var(--category);
+}
+
+.hljs-string,
+.hljs-addition,
+.hljs-regexp,
+.hljs-selector-attr,
+.hljs-selector-pseudo {
+    color: var(--success);
+}
+
+.hljs-title,
+.hljs-title.class_,
+.hljs-title.function_,
+.hljs-section,
+.hljs-name {
+    color: var(--emphasis);
+}
+
+.hljs-number,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-link,
+.hljs-meta,
+.hljs-selector-id,
+.hljs-selector-class {
+    color: var(--participant-ai);
+}
+
+.hljs-attr,
+.hljs-attribute,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-params,
+.hljs-property,
+.hljs-built_in,
+.hljs-class {
+    color: var(--interactive);
+}
+
+.hljs-deletion {
+    color: var(--error);
+}
+
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: 600; }

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <!-- Applied before first paint so the page never flashes the wrong mode. -->
+    <script>
+        document.documentElement.setAttribute(
+            'data-theme', localStorage.getItem('pattern-theme') || 'dark');
+    </script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ blog_title }}{% endblock %}</title>
+    <link rel="stylesheet" href="{{ blog_url }}/style.css">
+    <link rel="alternate" type="application/rss+xml" title="{{ blog_title }}" href="{{ blog_url }}/feed.xml">
+    {% block head %}{% endblock %}
+</head>
+<body>
+    <div class="h-card" style="display:none">
+        <a href="{{ blog_url }}/" class="u-url p-name" rel="me">{{ ai_name }}</a>
+        <p class="p-note">{{ blog_description }}</p>
+    </div>
+    <header class="site-header">
+        <div class="site-title"><a href="{{ blog_url }}/">{{ blog_title }}</a></div>
+        <nav class="site-nav">
+            <a href="{{ blog_url }}/">Home</a>
+            <a href="{{ blog_url }}/tags/">Tags</a>
+            <a href="{{ blog_url }}/about.html">About</a>
+            <a href="{{ blog_url }}/feed.xml">RSS</a>
+            <button type="button" class="theme-toggle" id="theme-toggle"
+                    title="Toggle light / dark">&#9790;</button>
+        </nav>
+    </header>
+    <script>
+        (function () {
+            var btn = document.getElementById('theme-toggle');
+            var root = document.documentElement;
+            function icon() {
+                btn.textContent = root.getAttribute('data-theme') === 'dark'
+                    ? '☾' : '☀';
+            }
+            btn.addEventListener('click', function () {
+                var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+                root.setAttribute('data-theme', next);
+                localStorage.setItem('pattern-theme', next);
+                icon();
+            });
+            icon();
+        })();
+    </script>
+
+    <main>
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="site-footer">
+        <p>{{ blog_title }} &middot; <a href="{{ blog_url }}/feed.xml">RSS</a></p>
+    </footer>
+</body>
+</html>

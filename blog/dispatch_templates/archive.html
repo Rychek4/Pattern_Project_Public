@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+
+{% block title %}Archive — {{ site.title }}{% endblock %}
+
+{% block content %}
+<div class="single">
+    <h1 class="page-title">Archive</h1>
+    <p class="page-dek">Every article, newest first. {{ posts | length }} so far.</p>
+    {% for month in months %}
+    <section class="archive-month">
+        <h2 class="label mono-caps">{{ month.name }}</h2>
+        <ol class="wire-list archive-list">
+        {% for p in month.posts %}
+            <li class="station line-{{ p.line.id }}">
+                <a class="st" href="{{ p.url }}">
+                    <span class="st-top mono-caps"><span class="st-kicker">{{ p.line.name }}</span><span class="st-date">{{ p.date_short }}</span></span>
+                    <span class="st-title">{{ p.title }}</span>
+                    <span class="st-foot"><span class="authors">{% for a in p.authors %}<span class="who a-{{ a.key }}">{{ a.name }}</span>{% endfor %}</span><span>&middot; {{ p.minutes }} min read</span></span>
+                </a>
+            </li>
+        {% endfor %}
+        </ol>
+    </section>
+    {% else %}
+    <p class="page-dek">The first dispatch is on its way.</p>
+    {% endfor %}
+</div>
+{% endblock %}

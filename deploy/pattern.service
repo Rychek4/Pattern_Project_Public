@@ -1,0 +1,47 @@
+# Pattern - systemd service file (installed by deploy/setup.sh)
+#
+#   sudo systemctl status pattern        is it running
+#   sudo systemctl restart pattern       after changing .env
+#   sudo journalctl -u pattern -f        follow the log
+
+[Unit]
+Description=Pattern
+After=network.target
+# Rate-limit restarts: give up after 5 starts within 300s (must live in [Unit])
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=pattern
+Group=pattern
+WorkingDirectory=/opt/pattern
+ExecStart=/opt/pattern/venv/bin/python main.py
+
+# Settings come from /opt/pattern/.env, which the app reads itself.
+Environment=PYTHONUTF8=1
+
+# Give a memory write time to finish before the process is killed.
+TimeoutStopSec=60
+
+# Restart on failure with backoff
+Restart=on-failure
+RestartSec=5
+
+# Resource limits
+LimitNOFILE=65535
+
+# Security hardening
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/pattern/data /opt/pattern/logs /opt/pattern/backups
+PrivateTmp=yes
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pattern
+
+[Install]
+WantedBy=multi-user.target

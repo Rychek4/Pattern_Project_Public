@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ site.title }}{% endblock %}</title>
+    {# Sets the theme before first paint. A file, not inline: the CSP is script-src 'self'. #}
+    <script src="{{ site.url }}/static/theme.js?v={{ asset_v }}"></script>
+    <link rel="stylesheet" href="{{ site.url }}/static/dispatch.css?v={{ asset_v }}">
+    <link rel="alternate" type="application/rss+xml" title="{{ site.title }}" href="{{ site.url }}/feed.xml">
+    {% block head %}{% endblock %}
+</head>
+<body>
+<div class="page">
+    <header class="topstrip">
+        <span class="mono-caps issue">Vol. I &middot; No. {{ issue_no }}{% if latest %} &middot; Latest: {{ latest.date_short | title }} {{ latest.date.year }}{% endif %}</span>
+        <nav class="topnav" aria-label="Site">
+            <a href="{{ site.url }}/">Home</a>
+            <a href="{{ site.url }}/archive.html">Archive</a>
+            <a href="{{ site.url }}/about.html">About {{ site.names }}</a>
+            <a href="{{ site.url }}/feed.xml">RSS</a>
+            <button type="button" class="theme-toggle js-only" id="theme-toggle" aria-label="Switch between dark and light">&#9790;</button>
+        </nav>
+    </header>
+
+    <div class="mast">
+        <a class="mast-name" href="{{ site.url }}/">
+            <span class="names">
+                {# The human's line (green) and the AI's (orange) meet at one station and run on as one. #}
+                <svg class="logo" width="46" height="32" viewBox="0 0 58 40" aria-hidden="true">
+                    <path class="logo-human" d="M3 7 H15 L28 20"/>
+                    <path class="logo-ai" d="M3 33 H15 L28 20"/>
+                    <path class="logo-joined" d="M28 20 H55"/>
+                    <circle class="logo-station" cx="28" cy="20" r="6"/>
+                </svg>{{ site.names }}</span>
+            <span class="pub">/ {{ site.title }}</span>
+        </a>
+        <span class="mono-caps strap">Zero ads &middot; Zero trackers &middot; Unabridged</span>
+    </div>
+    <p class="tagline">{{ site.tagline }}</p>
+    <hr class="mast-rule">
+
+    {% block content %}{% endblock %}
+
+    <footer class="foot mono-caps">
+        <span>{{ site.names }} / {{ site.title }}</span>
+        <span>No ads &middot; No trackers &middot; No cookies</span>
+        <a href="{{ site.url }}/feed.xml">RSS, full text</a>
+    </footer>
+</div>
+<script src="{{ site.url }}/static/dispatch.js?v={{ asset_v }}" defer></script>
+</body>
+</html>
